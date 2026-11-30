@@ -1,10 +1,10 @@
-#include "pch.hpp"
 #include "Actor.hpp"
 #include "Animation.hpp"
 #include "AudioEngine.hpp"
 #include "GlyphCache.hpp"
 #include "Location.hpp"
 #include "World.hpp"
+#include "pch.hpp"
 
 Actor::Actor(const std::string& rName, observer_ptr<Location> pLocation, const f32Point& rPos, const f32Size& rSize) :
     name(rName),
@@ -23,6 +23,95 @@ Actor::Actor(const std::string& rName, observer_ptr<Location> pLocation, const f
 	}
 }
 
+void Actor::setLocation(observer_ptr<Location> pLoc)
+{
+	pLocation = pLoc;
+	for (const auto& pChild : children)
+	{
+		if (pChild)
+			pChild->setLocation(pLoc);
+	}
+}
+
+void Actor::addChild(std::unique_ptr<Actor> pChild)
+{
+	if (pChild)
+	{
+		pChild->setParent(this);
+		pChild->setLocation(pLocation);
+		pChild->props.set("container", name);
+		children.push_back(std::move(pChild));
+	}
+}
+
+std::unique_ptr<Actor> Actor::removeChild(observer_ptr<Actor> pTarget)
+{
+	std::unique_ptr<Actor> taken;
+	if (pTarget)
+	{
+		auto it = std::find_if(children.begin(), children.end(),
+		    [pTarget](const std::unique_ptr<Actor>& pChild) { return pChild.get() == pTarget.get(); });
+		if (it != children.end())
+		{
+			taken = std::move(*it);
+			children.erase(it);
+			taken->setParent(nullptr);
+		}
+		else
+		{
+			for (const auto& pChild : children)
+			{
+				if (pChild)
+				{
+					taken = pChild->removeChild(pTarget);
+					if (taken)
+						break;
+				}
+			}
+		}
+	}
+	return taken;
+}
+
+observer_ptr<Actor> Actor::findChild(const std::string& rName) const
+{
+	observer_ptr<Actor> retVal;
+	if (!rName.empty())
+	{
+		for (const auto& pChild : children)
+		{
+			if (pChild)
+			{
+				if (pChild->getName() == rName)
+				{
+					retVal = pChild.get();
+					break;
+				}
+				retVal = pChild->findChild(rName);
+				if (retVal)
+					break;
+			}
+		}
+	}
+	return retVal;
+}
+
+bool Actor::isDescendantOf(observer_ptr<Actor> pAncestor) const
+{
+	bool retVal = false;
+	observer_ptr<Actor> curr = pParent;
+	while (curr)
+	{
+		if (curr.get() == pAncestor.get())
+		{
+			retVal = true;
+			break;
+		}
+		curr = curr->getParent();
+	}
+	return retVal;
+}
+
 f32Point Actor::getPos() const
 {
 	return { props.getFloat("x", bounds.x), props.getFloat("y", bounds.y) };
@@ -34,15 +123,57 @@ void Actor::setPos(const f32Point& rPos)
 	props.setFloat("y", rPos.y);
 }
 
+f32Point Actor::getWorldPos() const
+{
+	f32Point parentWorld(0.0f, 0.0f);
+	if (pParent)
+		parentWorld = pParent->getWorldPos();
+	else if (pLocation)
+		parentWorld = pLocation->getOrigin();
+	return parentWorld + getPos();
+}
+
+void Actor::setWorldPos(const f32Point& rWorldPos)
+{
+	f32Point parentWorld(0.0f, 0.0f);
+	if (pParent)
+		parentWorld = pParent->getWorldPos();
+	else if (pLocation)
+		parentWorld = pLocation->getOrigin();
+	setPos(rWorldPos - parentWorld);
+}
+
 void Actor::animateTo(const f32Point& rTarget, f32 duration, const std::string& rEasing)
 {
 	AnimationManager::instance().animate(observer_ptr<Actor>(this), rTarget, duration, rEasing);
 }
 
+f32 Actor::getWidth() const
+{
+	return std::max(1.0f, props.getFloat("width", bounds.w));
+}
+
+f32 Actor::getHeight() const
+{
+	return std::max(1.0f, props.getFloat("height", bounds.h));
+}
+
+void Actor::setSize(f32 w, f32 h)
+{
+	f32 clampedW = std::max(1.0f, w);
+	f32 clampedH = std::max(1.0f, h);
+	bounds.w = clampedW;
+	bounds.h = clampedH;
+	props.setFloat("width", clampedW);
+	props.setFloat("height", clampedH);
+}
+
 f32Rectangle Actor::getBounds() const
 {
-	f32Point p = getPos();
-	return { p.x - bounds.w * 0.5f, p.y - bounds.h * 0.5f, bounds.w, bounds.h };
+	f32Point p = getWorldPos();
+	f32 w = getWidth();
+	f32 h = getHeight();
+	return { p.x - w * 0.5f, p.y - h * 0.5f, w, h };
 }
 
 bool Actor::isHidden() const
@@ -163,10 +294,10 @@ void Actor::onPlace()
 
 			// Check if all revealers in this location targeting targetName have revealed it
 			bool isAllRevealed = true;
-			const auto& actors = pLocation->getActors();
+			std::vector<observer_ptr<Actor>> actors = pLocation->getAllActors();
 			for (uindex i = 0; (i < actors.size()) && isAllRevealed; ++i)
 			{
-				const auto& otherActor = actors[i];
+				observer_ptr<Actor> otherActor = actors[i];
 				if (otherActor)
 				{
 					const auto& otherTargets = otherActor->getAllRevealTargets();
@@ -195,8 +326,8 @@ void Actor::onPlace()
 						f32 parentDeltaY = pTarget->props.getFloat("parentRevealDeltaY", 0.0f);
 						if (pTarget->props.has("parentRevealDeltaX") || pTarget->props.has("parentRevealDeltaY"))
 						{
-							f32Point revealedPos = getPos() + f32Point(parentDeltaX, parentDeltaY);
-							pTarget->setPos(revealedPos);
+							f32Point revealedPos = getWorldPos() + f32Point(parentDeltaX, parentDeltaY);
+							pTarget->setWorldPos(revealedPos);
 						}
 					}
 				}
@@ -478,9 +609,9 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 						pLocation->takeActor(pTarget);
 						f32Point parentPos = pDroppedActor->getPos();
 						f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-							pTarget->getPos().x - pDroppedActor->getPos().x);
+						    pTarget->getPos().x - pDroppedActor->getPos().x);
 						f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-							pTarget->getPos().y - pDroppedActor->getPos().y);
+						    pTarget->getPos().y - pDroppedActor->getPos().y);
 						f32Point revealOffset(targetDeltaX, targetDeltaY);
 						pTarget->props.setFloat("parentRevealDeltaX", revealOffset.x);
 						pTarget->props.setFloat("parentRevealDeltaY", revealOffset.y);
@@ -534,9 +665,9 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 								pLocation->takeActor(pTarget);
 								f32Point parentPos = pDroppedActor->getPos();
 								f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-									pTarget->getPos().x - pDroppedActor->getPos().x);
+								    pTarget->getPos().x - pDroppedActor->getPos().x);
 								f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-									pTarget->getPos().y - pDroppedActor->getPos().y);
+								    pTarget->getPos().y - pDroppedActor->getPos().y);
 								pTarget->props.setFloat("parentRevealDeltaX", targetDeltaX);
 								pTarget->props.setFloat("parentRevealDeltaY", targetDeltaY);
 								pTarget->setPos(parentPos);

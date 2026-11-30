@@ -1,5 +1,5 @@
-#include "pch.hpp"
 #include "IqXmlLoader.hpp"
+#include "pch.hpp"
 #include <pugixml.hpp>
 
 namespace
@@ -144,7 +144,7 @@ namespace
 	void parseEntityRecursive(
 	    pugi::xml_node node,
 	    observer_ptr<Location> pLocation,
-	    const f32Point& rParentPos,
+	    observer_ptr<Actor> pParent,
 	    const std::string& rContainerName)
 	{
 		const std::string nodeType = node.name();
@@ -160,13 +160,10 @@ namespace
 		f32 relY = node.attribute("y").as_float(0.0f);
 		f32 width = node.attribute("w").as_float(node.attribute("width").as_float(48.0f));
 		f32 height = node.attribute("h").as_float(node.attribute("height").as_float(48.0f));
-		f32Point absolutePos = rParentPos + f32Point(relX, relY);
 
-		auto pActor = std::make_unique<Actor>(name, pLocation, absolutePos, f32Size(width, height));
+		auto pActor = std::make_unique<Actor>(name, pLocation, f32Point(relX, relY), f32Size(width, height));
 		pActor->props.setOrg("container", rContainerName);
 		pActor->props.setOrg("location", pLocation->getName());
-		pActor->props.setOrg("xRel", std::to_string(relX));
-		pActor->props.setOrg("yRel", std::to_string(relY));
 		pActor->props.setOrg("nodeType", nodeType);
 
 		if (nodeType == "item")
@@ -181,27 +178,28 @@ namespace
 		if (node.attribute("glyph"))
 			pActor->props.setOrg("glyph", stripGlyphExtension(node.attribute("glyph").as_string()));
 
-		copyNodeAttributes(node, pActor->props, {
-			"name", "x", "y", "w", "h", "width", "height", "hidden", "glyph", "onTap", "onDrop"
-		});
+		copyNodeAttributes(node, pActor->props, { "name", "x", "y", "w", "h", "width", "height", "hidden", "glyph", "onTap", "onDrop" });
 
 		if (node.attribute("onTap"))
 			parseTapHandler(node.attribute("onTap").as_string(), pActor->props);
 		if (node.attribute("onDrop"))
 			parseDropHandler(node.attribute("onDrop").as_string(), pActor->props);
 
-		const std::string containerName = name;
-		pLocation->addActor(std::move(pActor));
+		observer_ptr<Actor> pActorRaw = pActor.get();
+		if (pParent)
+			pParent->addChild(std::move(pActor));
+		else
+			pLocation->addActor(std::move(pActor));
 
 		for (auto child : node.children())
-			parseEntityRecursive(child, pLocation, absolutePos, containerName);
+			parseEntityRecursive(child, pLocation, pActorRaw, name);
 	}
 
 	f32Rectangle deriveBoundsFromActors(const Location& rLocation, const f32Point& rLocationOrigin)
 	{
 		bool hasActor = false;
 		f32Rectangle bounds;
-		for (const auto& pActor : rLocation.getActors())
+		for (observer_ptr<Actor> pActor : rLocation.getAllActors())
 		{
 			if (pActor)
 			{
@@ -243,9 +241,7 @@ namespace
 		f32 locationW = locationNode.attribute("w").as_float(locationNode.attribute("width").as_float(0.0f));
 		f32 locationH = locationNode.attribute("h").as_float(locationNode.attribute("height").as_float(0.0f));
 
-		copyNodeAttributes(locationNode, pLocation->props, {
-			"name", "x", "y", "w", "h", "width", "height", "startup"
-		});
+		copyNodeAttributes(locationNode, pLocation->props, { "name", "x", "y", "w", "h", "width", "height", "startup" });
 
 		pLocation->props.setOrg("x", std::to_string(locationX));
 		pLocation->props.setOrg("y", std::to_string(locationY));
@@ -254,7 +250,7 @@ namespace
 
 		const f32Point locationOrigin(locationX, locationY);
 		for (auto child : locationNode.children())
-			parseEntityRecursive(child, pLocation.get(), locationOrigin, name);
+			parseEntityRecursive(child, pLocation.get(), nullptr, name);
 
 		if (locationW > 0.0f && locationH > 0.0f)
 			pLocation->setBounds(f32Rectangle(locationX, locationY, locationW, locationH));
@@ -280,9 +276,14 @@ bool IqXmlLoader::loadWorld(World& rWorld, const std::string& rXmlPath)
 			std::cerr << "[IqXmlLoader] Missing <game> root in " << rXmlPath << std::endl;
 		else
 		{
+			if (gameNode.attribute("name"))
+				rWorld.props.setOrg("name", gameNode.attribute("name").as_string());
+			copyNodeAttributes(gameNode, rWorld.props, {});
+
 			pugi::xml_node worldNode = gameNode.child("world");
 			if (worldNode)
 			{
+				copyNodeAttributes(worldNode, rWorld.props, {});
 				for (auto locationNode : worldNode.children())
 				{
 					std::string nodeName = locationNode.name();

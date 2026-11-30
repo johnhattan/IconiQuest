@@ -1,13 +1,15 @@
-# IconiQuest (C++ / SDL3 / Dear ImGui)
+# IconiQuest (C++20 / SDL3 / Dear ImGui)
 
-A native C++ implementation of the **IconiQuest** "Textless Text Adventure" engine featuring:
-- **SDL3** Hardware-Accelerated Renderer & Sub-pixel coordinate system
+A native C++20 implementation of the **IconiQuest** "Textless Text Adventure" engine and integrated XML world/hierarchy editor featuring:
+- **SDL3** Hardware-Accelerated Renderer & high-DPI coordinate handling
 - **Direct SVG Vector Glyph Rendering** via `SDL3_image`
-- **Hierarchical IconiQuest XML (.xml) Format** via `pugixml`
-- **Integrated In-Engine Level Editor** powered by **Dear ImGui** (toggled with `F1`)
-- **Audio Engine** powered by SDL_mixer (plays SFX and looping music themes)
-- **Sliding UI Drawer ("Pod") System** for inventory management and clues
-- **3-Tier Property System** with runtime deltas and instant room/world reverts
+- **Hierarchical IconiQuest XML (`_map.xml`) Format** via `pugixml` (`World` → `Location` → nested `Actor`s with relative coordinates)
+- **Integrated In-Engine Hierarchy Editor** powered by **Dear ImGui** (toggled with `~` / tilde)
+- **Optional Pop-Out Editor Window** (independent `SDL_Window` + `ImGuiContext`)
+- **World Overview Mode** for laying out and resizing `Location`s across the whole world
+- **Audio Engine** powered by `SDL3_mixer` (SFX and looping music themes)
+- **Sliding UI Drawer ("Pod") System** for inventory and settings
+- **Property Dictionary** with original vs. runtime delta tracking and instant revert
 
 ---
 
@@ -15,30 +17,33 @@ A native C++ implementation of the **IconiQuest** "Textless Text Adventure" engi
 
 ### Build
 ```bash
-cd iconiquest-cpp
-# If you want repo-local dependencies under lib/, initialize submodules first.
 git submodule update --init --recursive
-cmake -B build -G Ninja
-cmake --build build
+cmake -S . -B build -G Ninja
+cmake --build build --parallel
 ```
 
-Dependencies are intended to live under the `lib/` folder as git submodules:
-- `lib/imgui`
+Dependencies live under `lib/` as git submodules:
+- `lib/imgui` (docking branch `1.93.1 WIP`)
 - `lib/SDL3`
 - `lib/SDL_image`
 - `lib/SDL_mixer`
+- `lib/SDL_ttf`
+- `lib/SDL3_gfx`
 - `lib/pugixml`
-
-If the submodules are not present yet, the project falls back to the local install prefix created by the build itself.
+- `lib/tweeny`
 
 ### Run
-To play the **Haunted Mansion** (IconiQuest 0):
 ```bash
+# Default sandbox map (assets/_default/_map.xml)
 ./build/iconiquest
-```
 
-To run the verification test:
-```bash
+# Mansion test map (assets/mansion/_map.xml)
+./build/iconiquest --mansion
+
+# Start with the tilde editor open
+./build/iconiquest --debug
+
+# Headless verification test
 ./build/iconiquest --test
 ```
 
@@ -46,17 +51,25 @@ To run the verification test:
 
 ## Controls
 
-### Gameplay Mode
+### Gameplay Mode (`~` Editor Closed)
 - **Left Click**: Tap / interact with hotspots, doors, drawers, and props.
-- **Double Click**: Special interactions (e.g. whistle).
-- **Click & Drag**: Pick up items (e.g. keys, matches, corkscrew) and drop them onto puzzle targets or into the inventory.
+- **Double Click**: Special interactions.
+- **Click & Drag**: Pick up draggable items and drop them onto puzzle targets or into the inventory drawer.
 - **Top-Right Bag Icon**: Open / close the sliding Inventory drawer.
 
-### In-Engine Level Editor (`F1`)
-- Press **`F1`** at any time to open/close the Dear ImGui editor overlay.
-- **Game Selector**: Switch dynamically between the Mansion and Dinosaur Island.
-- **Rooms Panel**: Lists all locations in the world. Click any room to fly the camera to it immediately.
-- **Inspector Panel**: Click any actor to edit its name, glyph, position, size, rotation, flip, toggle triggers, revealer links, destination rooms, and sounds live.
-- **Visual Links Overlay**: Shows real-time connection lines between doors, targets, and triggers.
-- **Glyph Palette**: Bottom tray displaying all available SVGs. Click any glyph to add an actor to the current room.
-- **Save XML**: Save support for the new hierarchical XML format is in progress.
+### In-Engine Editor (`~` / Tilde Key)
+- **Toggle**: Press **`~`** (grave/tilde) at any time to open/close the Editor, or click **`X`** on the editor window to return immediately to gameplay mode.
+- **Pop Out / Dock**: Click **Pop Out Window** to move the editor into its own OS window (ideal for second monitors), or **Dock In Game** to bring it back.
+- **World Overview**: Click **World Overview** near `Current Location:` to zoom out to all `Location`s:
+  - **Single-click** a `Location` to make it current and select it; **drag** to move it, or drag its **4 corner handles** to resize it (hold **Shift** for square resizing).
+  - **Double-click** a `Location` (or click **Back to Location**) to zoom into it.
+- **World Hierarchy Tree**:
+  - `World` contains `World Properties` (editable inline), `+ Add Location`, and `Location` nodes.
+  - Expanding a `Location` shows `+ Add Actor` and its recursive `Actor` tree.
+  - **Drag and drop** actors onto other actors to nest them, or onto a `Location` node to unparent or move them between locations.
+- **Scene Manipulation**:
+  - Click any actor in the scene to select it, **drag** to move it, or drag its **4 corner handles** to resize it (hold **Shift** for square resizing).
+  - Moving or animating a parent `Actor` moves all nested children with it (child `x`/`y` are stored relative to their parent).
+- **Selected Actor Inspector**:
+  - Edit `Parent`, `Move to Location`, `Local Pos (x, y)`, `Size (w, h)`, and add/edit/remove any key in `Selected Properties`.
+  - Note: `IqXmlLoader::saveWorld()` is not yet implemented for writing edits back to `_map.xml`.

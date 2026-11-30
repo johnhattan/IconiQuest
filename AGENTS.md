@@ -52,21 +52,28 @@ Rules:
 3. Project headers (`#include "Actor.hpp"`, etc.) — last
 
 ### Ownership and data flow
-- `World` owns the active map and room graph.
-- `Location` owns its actors and room-local state.
-- `Actor` owns its transient runtime properties and visual state.
+- `World` owns `locations` (`std::vector<std::unique_ptr<Location>>`), `currentLocation`, `selectedLocation`, `selectedActor`, `worldOverview` state, camera, pods, and inventory state.
+- `Location` owns root-level `actors` (`std::vector<std::unique_ptr<Actor>>`), location bounds/origin, and location-local properties. **Always use "Location" terminology; never introduce "Room" or "RoomNode" names.**
+- `Actor` owns its child `Actor`s (`children`) in a recursive tree, `pParent` (`observer_ptr<Actor>`), local `props`, and `bounds`.
+  - `Actor::getPos()` / `setPos()` operate in **local coordinates** relative to `pParent` (or relative to `pLocation->getOrigin()` when `pParent == nullptr`).
+  - `Actor::getWorldPos()` / `setWorldPos()` walk the parent chain to compute or assign world-space coordinates.
+  - `Location::getAllActors()` returns a pre-order traversal of all actors in the location (parents before children).
+  - `Location::reparentActor()` moves an actor to a new parent (or `nullptr` for location root) while preserving its world position.
 - Keep ownership clear and avoid deleting objects from outside their owner; prefer RAII and scoped lifetime management.
 
-### Asset and map loading
-- Resolve assets from project-root `assets/<game>` before falling back to legacy backup locations.
-- Keep map path resolution resilient to source-tree and build-tree execution paths.
-- Do not depend on hidden runtime assumptions such as the current working directory being the repo root.
-- When adding new assets, update the asset resolution or copy step if the game requires a consistent repo-root layout.
+### XML & asset loading
+- `IqXmlLoader` (`src/IqXmlLoader.hpp/.cpp`) loads `<game><world><location><item|glyph|entity>` hierarchies from `assets/<game>/_map.xml`.
+- `IqXmlLoader::saveWorld()` is currently a stub (not yet implemented).
+- `TmxLoader.*` is legacy/unused from before the XML cutover; do not add new TMX dependencies.
+- Resolve assets from project-root `assets/<game>` before falling back to legacy backup locations, without assuming the working directory is the repo root.
 
-### Rendering and UI
+### Rendering, camera, and editor UI
 - SDL3 is the renderer and windowing layer; use SDL3 APIs directly for display and audio plumbing.
-- Dear ImGui is used for editor/debug overlays, not for core gameplay logic.
-- Keep rendering code deterministic and free from hidden state tied to the build folder.
+- Tweeny easing names must be valid `tweeny::easing::byName(...)` identifiers (e.g., `"cubicOut"`, `"linear"`, not `"easeOut"`). Note `<tweeny/tweeny.h>` must be included before `<tweeny/detail/easing/by-name.h>` (keep a blank line between them so `clang-format` doesn't reorder them).
+- Dear ImGui (`lib/imgui`, docking branch `1.93.1 WIP`) is used for the tilde (`~`) editor in `src/main.cpp`:
+  - `ImGui_ImplSDLRenderer3` does not implement `RendererHasViewports`, so the optional pop-out editor window uses `EditorWindowState` (a dedicated `SDL_Window`, `SDL_Renderer`, and `ImGuiContext`) rather than `ImGuiConfigFlags_ViewportsEnable`.
+  - Mouse events passed to ImGui must be converted via `SDL_ConvertEventToRenderCoordinates`, and each context tracks its own DPI scale.
+  - Closing the editor (via `~`, `X`, or closing the pop-out window) clears `selectedActor`, `selectedLocation`, and `worldOverview`, returning immediately to playable mode.
 
 ### Coding style (adapted from BOM)
 - **C++20**: Use `constexpr`, `enum class`, RAII, and `const` correctness.
@@ -94,10 +101,10 @@ Rules:
 struct Actor
 {
 	Point<f32> position;
-	observer_ptr<Location> room;
+	observer_ptr<Location> location;
 
 	Actor() = default;
-	Actor(const Point<f32>& pos, Location* r) : position(pos), room(r) {}
+	Actor(const Point<f32>& pos, Location* loc) : position(pos), location(loc) {}
 
 	auto operator<=>(const Actor&) const = default;
 };

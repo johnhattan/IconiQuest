@@ -11,12 +11,12 @@
  * transitions to its handleMouse* methods.
  */
 
-#include "pch.hpp"
 #include "Actor.hpp"
 #include "Camera.hpp"
 #include "Location.hpp"
 #include "Pod.hpp"
 #include "SDL3_gfxPrimitives.h"
+#include "pch.hpp"
 
 struct World
 {
@@ -35,6 +35,9 @@ struct World
 	i32 draggedFromInventorySlot = -1;
 	f32Point mouseScreenPos;
 	observer_ptr<Actor> clickedActor;
+	observer_ptr<Actor> selectedActor;
+	observer_ptr<Location> selectedLocation;
+	bool worldOverview = false;
 	i32 clickedInventorySlot = -1;
 	f32Point clickStartPos;
 	f32 dragThreshold = 10.0f; // pixels
@@ -89,6 +92,7 @@ struct World
 
 	void update(f32 dt);
 	void render(SDL_Renderer* pRenderer);
+	f32Rectangle computeWorldBounds() const;
 
 	void setGameAssetsRoot(const std::string& rRoot) { gameAssetsRoot = rRoot; }
 	void setCurrentGame(const std::string& rGame) { currentGame = rGame; }

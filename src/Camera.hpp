@@ -13,6 +13,7 @@
 
 #include "pch.hpp"
 #include <tweeny/tweeny.h>
+
 #include <tweeny/detail/easing/by-name.h>
 
 struct Camera
@@ -38,7 +39,7 @@ struct Camera
 
 	f32 getViewportWidth() const { return _logicalViewport.width; }
 	f32 getViewportHeight() const { return _logicalViewport.height; }
-	
+
 	f32 getPhysicalViewportWidth() const { return _physicalViewport.width; }
 	f32 getPhysicalViewportHeight() const { return _physicalViewport.height; }
 
@@ -59,7 +60,13 @@ struct Camera
 				instantFrame(rTarget);
 			else
 			{
-				_easing = tweeny::easing::byName(rEasing);
+				try
+				{
+					_easing = tweeny::easing::byName(rEasing);
+				} catch (const std::invalid_argument&)
+				{
+					_easing = tweeny::easing::byName("cubicOut");
+				}
 				_duration = duration;
 				_timer = 0.0f;
 				_isTransitioning = true;
@@ -122,8 +129,8 @@ struct Camera
 	f32 getScale() const { return _curScale; }
 	f32Point getCenter() const { return _curPos; }
 	bool isTransitioning() const { return _isTransitioning; }
-	
-	f32 getDpiScale() const 
+
+	f32 getDpiScale() const
 	{
 		if (_logicalViewport.width > 0.0f)
 			return _physicalViewport.width / _logicalViewport.width;

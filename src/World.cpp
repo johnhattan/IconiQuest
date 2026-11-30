@@ -1,9 +1,9 @@
-#include "pch.hpp"
 #include "World.hpp"
 #include "AudioEngine.hpp"
 #include "FontEngine.hpp"
 #include "GlyphCache.hpp"
 #include "IqXmlLoader.hpp"
+#include "pch.hpp"
 
 World::World() : camera(800.0f, 600.0f), settingsPod(PodCorner::TopRight, 200.0f, 150.0f, "cog"), inventoryPod(PodCorner::BottomLeft, Pod::calculateInventoryWidth(4), Pod::calculateInventoryHeight(3), "backpack")
 {
@@ -75,7 +75,7 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 		// Trigger onPlace on all actors to set initial states
 		for (const auto& loc : locations)
 		{
-			for (const auto& a : loc->getActors())
+			for (observer_ptr<Actor> a : loc->getAllActors())
 				if (a)
 					a->onPlace();
 		}
@@ -138,7 +138,7 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 		if (!enterSnd.empty())
 			AudioEngine::instance().playSfx(enterSnd);
 
-		for (const auto& a : loc->getActors())
+		for (observer_ptr<Actor> a : loc->getAllActors())
 			if (a)
 				a->onPlace();
 	}
@@ -230,6 +230,11 @@ bool World::isItemInInventory(const observer_ptr<Actor> pActor) const
 	return retVal;
 }
 
+observer_ptr<Actor> World::pickActorAtPoint(const f32Point& rScreenPt) const
+{
+	return findActorAtPoint(rScreenPt);
+}
+
 observer_ptr<Actor> World::findActorAtPoint(const f32Point& rScreenPt) const
 {
 	observer_ptr<Actor> retVal = nullptr;
@@ -238,11 +243,11 @@ observer_ptr<Actor> World::findActorAtPoint(const f32Point& rScreenPt) const
 
 	if (currentLocation)
 	{
-		const std::vector<std::unique_ptr<Actor>>& rActors = currentLocation->getActors();
-		for (usize i = rActors.size(); i > 0; --i)
+		std::vector<observer_ptr<Actor>> allActors = currentLocation->getAllActors();
+		for (usize i = allActors.size(); i > 0; --i)
 		{
-			const auto& a = rActors[i - 1];
-			if (!found && a && !a->isHidden() && !isItemInInventory(a.get()))
+			observer_ptr<Actor> a = allActors[i - 1];
+			if (!found && a && !a->isHidden() && !isItemInInventory(a))
 			{
 				f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds());
 				const f32 touchPadding = 12.0f;
@@ -257,7 +262,7 @@ observer_ptr<Actor> World::findActorAtPoint(const f32Point& rScreenPt) const
 					if (!retVal || dist < minDist)
 					{
 						minDist = dist;
-						retVal = a.get();
+						retVal = a;
 						found = true;
 					}
 				}
@@ -438,7 +443,7 @@ void World::handleMouseMove(const f32Point& rScreenPt)
 			actorBeingDragged = clickedActor;
 			draggedFromInventory = false; // Actor is from room, not inventory
 			f32Point worldPt = camera.screenToWorld(clickStartPos);
-			dragOffset = actorBeingDragged->getPos() - worldPt;
+			dragOffset = actorBeingDragged->getWorldPos() - worldPt;
 			std::string dragSnd = actorBeingDragged->props.get("soundItemDrag");
 			if (!dragSnd.empty())
 				AudioEngine::instance().playSfx(dragSnd);
@@ -665,12 +670,13 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 			{
 				// Check if dropped onto another actor in current room
 				f32Point worldPt = camera.screenToWorld(rScreenPt);
-				for (uindex i = 0; (i < currentLocation->getActors().size()) && !retVal; ++i)
+				std::vector<observer_ptr<Actor>> allActors = currentLocation->getAllActors();
+				for (uindex i = 0; (i < allActors.size()) && !retVal; ++i)
 				{
-					const auto& a = currentLocation->getActors()[i];
-					if (a && a.get() != dragged && !a->isHidden() && !isItemInInventory(a.get()))
+					observer_ptr<Actor> a = allActors[i];
+					if (a && a != dragged && !a->isHidden() && !isItemInInventory(a))
 					{
-						f32 dist = a->getPos().distance(worldPt);
+						f32 dist = a->getWorldPos().distance(worldPt);
 						f32 touchRadius = std::max(a->getWidth(), a->getHeight()) * 0.75f;
 						if (dist < touchRadius)
 						{
@@ -755,19 +761,98 @@ void World::update(f32 dt)
 	inventoryOpen = inventoryPod.isExpanded;
 }
 
+f32Rectangle World::computeWorldBounds() const
+{
+	bool hasAny = false;
+	f32Rectangle bounds(0.0f, 0.0f, 800.0f, 600.0f);
+	for (const auto& pLoc : locations)
+	{
+		if (pLoc)
+		{
+			if (!hasAny)
+			{
+				bounds = pLoc->getBounds();
+				hasAny = true;
+			}
+			else
+			{
+				bounds = bounds.Union(pLoc->getBounds());
+			}
+		}
+	}
+	if (hasAny)
+	{
+		const f32 padding = 80.0f;
+		bounds.x -= padding;
+		bounds.y -= padding;
+		bounds.w += padding * 2.0f;
+		bounds.h += padding * 2.0f;
+	}
+	return bounds;
+}
+
 void World::render(SDL_Renderer* pRenderer)
-{ // 1. Draw Room Background
+{
+	f32 dpiScale = camera.getDpiScale();
+
+	if (worldOverview)
+	{
+		SDL_SetRenderDrawColor(pRenderer, 18, 20, 26, 255);
+		SDL_RenderClear(pRenderer);
+
+		for (const auto& pLoc : locations)
+		{
+			if (!pLoc)
+				continue;
+
+			f32Rectangle screenBounds = camera.worldToScreenRect(pLoc->getBounds());
+			screenBounds.x *= dpiScale;
+			screenBounds.y *= dpiScale;
+			screenBounds.w *= dpiScale;
+			screenBounds.h *= dpiScale;
+
+			SDL_FRect rect{ screenBounds.x, screenBounds.y, screenBounds.w, screenBounds.h };
+			Color bg = pLoc->getBackgroundColor();
+			SDL_SetRenderDrawColor(pRenderer, bg.r, bg.g, bg.b, 220);
+			SDL_RenderFillRect(pRenderer, &rect);
+
+			if (pLoc.get() == selectedLocation.get())
+				SDL_SetRenderDrawColor(pRenderer, 255, 220, 64, 255);
+			else if (pLoc.get() == currentLocation.get())
+				SDL_SetRenderDrawColor(pRenderer, 96, 196, 255, 255);
+			else
+				SDL_SetRenderDrawColor(pRenderer, 130, 140, 160, 255);
+
+			SDL_RenderRect(pRenderer, &rect);
+
+			if (pLoc.get() == selectedLocation.get())
+			{
+				const f32 handleSize = 8.0f * dpiScale;
+				const f32 halfHandle = handleSize * 0.5f;
+				SDL_FRect handles[4] = {
+					{ screenBounds.x - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
+					{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
+					{ screenBounds.x - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize },
+					{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize }
+				};
+				SDL_RenderFillRects(pRenderer, handles, 4);
+			}
+
+			FontEngine::instance().renderText(pRenderer, pLoc->getName(), screenBounds, Color{ 240, 240, 245, 255 }, true, dpiScale);
+		}
+		return;
+	}
+
+	// 1. Draw Location Background
 	Color bgColor = currentLocation ? currentLocation->getBackgroundColor() : Color{ 15, 15, 20, 255 };
 	SDL_SetRenderDrawColor(pRenderer, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
 	SDL_RenderClear(pRenderer);
 
-	f32 dpiScale = camera.getDpiScale();
-
 	if (currentLocation)
-	{ // 2. Draw Room Actors
-		for (const auto& a : currentLocation->getActors())
+	{ // 2. Draw Location Actors (pre-order so parents render before children)
+		for (observer_ptr<Actor> a : currentLocation->getAllActors())
 		{
-			if (a && !a->isHidden() && !isItemInInventory(a.get()) && a.get() != actorBeingDragged)
+			if (a && !a->isHidden() && !isItemInInventory(a) && a != actorBeingDragged)
 			{
 				f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds());
 				// Scale to physical pixels
@@ -779,6 +864,23 @@ void World::render(SDL_Renderer* pRenderer)
 				if (a->isDrawBackground())
 					GlyphCache::instance().renderBlankBackground(screenBounds);
 				GlyphCache::instance().renderGlyph(a->getActiveGlyph(), screenBounds, a->getRotation(), a->isFlipHoriz(), a->isFlipVert());
+
+				if (a == selectedActor)
+				{
+					SDL_FRect rect{ screenBounds.x, screenBounds.y, screenBounds.w, screenBounds.h };
+					SDL_SetRenderDrawColor(pRenderer, 255, 220, 64, 255);
+					SDL_RenderRect(pRenderer, &rect);
+
+					const f32 handleSize = 8.0f * dpiScale;
+					const f32 halfHandle = handleSize * 0.5f;
+					SDL_FRect handles[4] = {
+						{ screenBounds.x - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
+						{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
+						{ screenBounds.x - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize },
+						{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize }
+					};
+					SDL_RenderFillRects(pRenderer, handles, 4);
+				}
 			}
 		}
 	}
@@ -854,7 +956,7 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 	if (noteAnchorActor && !activeNotes.empty())
 	{
 		f32 dpiScale = camera.getDpiScale();
-		f32Point anchorScreen = camera.worldToScreen(noteAnchorActor->getPos());
+		f32Point anchorScreen = camera.worldToScreen(noteAnchorActor->getWorldPos());
 
 		// activeNotes contains entries that could be either:
 		// - Text notes: bracketed with # (e.g., "#Copyright (c) 2015#")

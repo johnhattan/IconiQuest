@@ -10,8 +10,8 @@
  * and actor placement through this room abstraction.
  */
 
-#include "pch.hpp"
 #include "Actor.hpp"
+#include "pch.hpp"
 class World;
 
 struct Location
@@ -33,14 +33,17 @@ struct Location
 
 	f32Rectangle getBounds() const { return bounds; }
 	void setBounds(const f32Rectangle& rBounds) { bounds = rBounds; }
+	f32Point getOrigin() const { return { props.getFloat("x", bounds.x), props.getFloat("y", bounds.y) }; }
 
 	const std::vector<std::unique_ptr<Actor>>& getActors() const { return actors; }
 	std::vector<std::unique_ptr<Actor>>& getActors() { return actors; }
+	std::vector<observer_ptr<Actor>> getAllActors() const;
 
 	void addActor(std::unique_ptr<Actor> pActor);
 	observer_ptr<Actor> findActor(const std::string& rName) const;
 	std::unique_ptr<Actor> removeActor(observer_ptr<Actor> pActor);
 	void takeActor(observer_ptr<Actor> pActor);
+	bool reparentActor(observer_ptr<Actor> pActor, observer_ptr<Actor> pNewParent);
 
 	Color getBackgroundColor() const;
 	void revert();
@@ -54,11 +57,32 @@ inline Location::Location(const std::string& rName, observer_ptr<World> pWorld) 
 
 inline Location::~Location() = default;
 
+inline void collectActorsPreOrder(const std::vector<std::unique_ptr<Actor>>& rList, std::vector<observer_ptr<Actor>>& rOut)
+{
+	for (const auto& pActor : rList)
+	{
+		if (pActor)
+		{
+			rOut.push_back(pActor.get());
+			collectActorsPreOrder(pActor->getChildren(), rOut);
+		}
+	}
+}
+
+inline std::vector<observer_ptr<Actor>> Location::getAllActors() const
+{
+	std::vector<observer_ptr<Actor>> all;
+	collectActorsPreOrder(actors, all);
+	return all;
+}
+
 inline void Location::addActor(std::unique_ptr<Actor> pActor)
 {
 	if (pActor)
 	{
+		pActor->setParent(nullptr);
 		pActor->setLocation(this);
+		pActor->props.set("container", name);
 		actors.push_back(std::move(pActor));
 	}
 }
@@ -68,15 +92,19 @@ inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
 	observer_ptr<Actor> retVal;
 	if (!rName.empty())
 	{
-		for (const auto& pActor : actors)
+		std::vector<observer_ptr<Actor>> all = getAllActors();
+		for (observer_ptr<Actor> pActor : all)
 		{
 			if (pActor && pActor->getName() == rName)
-				retVal = pActor.get();
+			{
+				retVal = pActor;
+				break;
+			}
 		}
 
 		if (!retVal)
 		{
-			for (const auto& pActor : actors)
+			for (observer_ptr<Actor> pActor : all)
 			{
 				if (pActor)
 				{
@@ -87,7 +115,10 @@ inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
 					});
 
 					if (caseInsensitiveMatch)
-						retVal = pActor.get();
+					{
+						retVal = pActor;
+						break;
+					}
 				}
 			}
 		}
@@ -105,9 +136,49 @@ inline std::unique_ptr<Actor> Location::removeActor(observer_ptr<Actor> pTarget)
 	{
 		taken = std::move(*it);
 		actors.erase(it);
+		taken->setParent(nullptr);
 		taken->setLocation(nullptr);
 	}
+	else
+	{
+		for (const auto& pActor : actors)
+		{
+			if (pActor)
+			{
+				taken = pActor->removeChild(pTarget);
+				if (taken)
+				{
+					taken->setLocation(nullptr);
+					break;
+				}
+			}
+		}
+	}
 	return taken;
+}
+
+inline bool Location::reparentActor(observer_ptr<Actor> pActor, observer_ptr<Actor> pNewParent)
+{
+	if (!pActor || pActor == pNewParent)
+		return false;
+	if (pNewParent && pNewParent->isDescendantOf(pActor))
+		return false;
+	if (pActor->getParent() == pNewParent)
+		return false;
+
+	f32Point savedWorldPos = pActor->getWorldPos();
+	std::unique_ptr<Actor> owned = removeActor(pActor);
+	if (!owned)
+		return false;
+
+	observer_ptr<Actor> pMoved = owned.get();
+	if (pNewParent)
+		pNewParent->addChild(std::move(owned));
+	else
+		addActor(std::move(owned));
+
+	pMoved->setWorldPos(savedWorldPos);
+	return true;
 }
 
 inline void Location::takeActor(observer_ptr<Actor> pActor)
@@ -139,17 +210,18 @@ inline Color Location::getBackgroundColor() const
 inline void Location::revert()
 {
 	props.revert();
-	for (auto& pActor : actors)
+	std::vector<observer_ptr<Actor>> all = getAllActors();
+	for (observer_ptr<Actor> pActor : all)
 		if (pActor)
 			pActor->props.revert();
-	for (auto& pActor : actors)
+	for (observer_ptr<Actor> pActor : all)
 		if (pActor)
 			pActor->onPlace();
 }
 
 inline void Location::render(SDL_Renderer* pRenderer, f32 alpha)
 {
-	for (auto& pActor : actors)
+	for (observer_ptr<Actor> pActor : getAllActors())
 		if (pActor)
 			pActor->render(pRenderer, alpha);
 }
