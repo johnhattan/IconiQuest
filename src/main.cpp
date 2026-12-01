@@ -24,11 +24,7 @@ namespace
 			SDL_GetWindowSize(pWindow, &windowW, &windowH);
 			SDL_GetCurrentRenderOutputSize(pRenderer, &outputW, &outputH);
 			if (windowW > 0 && windowH > 0)
-			{
-				f32 scaleX = (f32)outputW / (f32)windowW;
-				f32 scaleY = (f32)outputH / (f32)windowH;
-				retVal = std::max(1.0f, std::min(scaleX, scaleY));
-			}
+				retVal = std::max(1.0f, std::min(((f32)outputW / (f32)windowW), ((f32)outputH / (f32)windowH)));
 		}
 		return retVal;
 	}
