@@ -12,6 +12,30 @@
 
 namespace
 {
+	constexpr u32 EditorIconWorld = 0xF0AC;
+	constexpr u32 EditorIconLocation = 0xF3C5;
+	constexpr u32 EditorIconActor = 0xF1B2;
+	constexpr u32 EditorIconInventory = 0xF5D4;
+
+	std::string editorIcon(u32 codepoint)
+	{
+		std::string retVal;
+		if (codepoint <= 0x7F)
+			retVal += static_cast<char>(codepoint);
+		else if (codepoint <= 0x7FF)
+		{
+			retVal += static_cast<char>(0xC0 | (codepoint >> 6));
+			retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
+		}
+		else if (codepoint <= 0xFFFF)
+		{
+			retVal += static_cast<char>(0xE0 | (codepoint >> 12));
+			retVal += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
+			retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
+		}
+		return retVal;
+	}
+
 	f32 resolveDpiScale(SDL_Window* pWindow, SDL_Renderer* pRenderer)
 	{
 		f32 retVal = 1.0f;
@@ -27,6 +51,31 @@ namespace
 				retVal = std::max(1.0f, std::min(((f32)outputW / (f32)windowW), ((f32)outputH / (f32)windowH)));
 		}
 		return retVal;
+	}
+
+	std::filesystem::path resolveAssetsRoot();
+
+	void loadEditorFonts()
+	{
+		ImGuiIO& rIo = ImGui::GetIO();
+		rIo.Fonts->AddFontDefaultVector();
+
+		std::filesystem::path iconFontPath = resolveAssetsRoot() / "_default" / "fonts" / "FontAwesome-Regular.otf";
+
+		static const ImWchar iconRanges[] = {
+			static_cast<ImWchar>(EditorIconWorld), static_cast<ImWchar>(EditorIconWorld),
+			static_cast<ImWchar>(EditorIconActor), static_cast<ImWchar>(EditorIconActor),
+			static_cast<ImWchar>(EditorIconLocation), static_cast<ImWchar>(EditorIconLocation),
+			static_cast<ImWchar>(EditorIconInventory), static_cast<ImWchar>(EditorIconInventory),
+			0
+		};
+
+		ImFontConfig iconConfig;
+		iconConfig.MergeMode = true;
+		iconConfig.PixelSnapH = true;
+		iconConfig.SizePixels = 0.0f;
+		if (!rIo.Fonts->AddFontFromFileTTF(iconFontPath.string().c_str(), 0.0f, &iconConfig, iconRanges))
+			std::cerr << "[Editor] Failed to load icon font: " << iconFontPath << std::endl;
 	}
 
 	void applyImGuiDpiScale(f32 dpiScale, f32& rAppliedScale)
@@ -77,6 +126,7 @@ namespace
 			ImGuiIO& editorIo = ImGui::GetIO();
 			editorIo.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 			ImGui::StyleColorsDark();
+			loadEditorFonts();
 			ImGuiStyle& style = ImGui::GetStyle();
 			style.WindowRounding = 6.0f;
 			style.FrameRounding = 4.0f;
@@ -122,26 +172,33 @@ namespace
 
 	SDL_WindowID getEventWindowID(const SDL_Event& rEvent)
 	{
+		SDL_WindowID retVal = 0;
 		switch (rEvent.type)
 		{
 			case SDL_EVENT_MOUSE_MOTION:
-				return rEvent.motion.windowID;
+				retVal = rEvent.motion.windowID;
+				endcase;
 			case SDL_EVENT_MOUSE_BUTTON_DOWN:
 			case SDL_EVENT_MOUSE_BUTTON_UP:
-				return rEvent.button.windowID;
+				retVal = rEvent.button.windowID;
+				endcase;
 			case SDL_EVENT_MOUSE_WHEEL:
-				return rEvent.wheel.windowID;
+				retVal = rEvent.wheel.windowID;
+				endcase;
 			case SDL_EVENT_KEY_DOWN:
 			case SDL_EVENT_KEY_UP:
-				return rEvent.key.windowID;
+				retVal = rEvent.key.windowID;
+				endcase;
 			case SDL_EVENT_TEXT_INPUT:
 			case SDL_EVENT_TEXT_EDITING:
-				return rEvent.text.windowID;
+				retVal = rEvent.text.windowID;
+				endcase;
 			default:
 				if (rEvent.type >= SDL_EVENT_WINDOW_FIRST && rEvent.type <= SDL_EVENT_WINDOW_LAST)
-					return rEvent.window.windowID;
-				return 0;
+					retVal = rEvent.window.windowID;
+				endcase;
 		}
+		return retVal;
 	}
 
 	std::vector<std::filesystem::path> candidateAssetRoots()
@@ -284,7 +341,7 @@ namespace
 	{
 		if (pActor)
 		{
-			std::string label = pActor->getName();
+			std::string label = editorIcon(EditorIconActor) + " " + pActor->getName();
 			if (pActor->isHidden())
 				label += " [hidden]";
 
@@ -520,7 +577,8 @@ namespace
 				}
 			}
 
-			if (ImGui::CollapsingHeader("World", ImGuiTreeNodeFlags_DefaultOpen))
+			std::string worldHeader = editorIcon(EditorIconWorld) + "  World";
+			if (ImGui::CollapsingHeader(worldHeader.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				renderPropertyTable("World Properties", rWorld.props, true, false);
 
@@ -565,7 +623,7 @@ namespace
 						continue;
 
 					bool isCurrent = (pLoc.get() == pLocation.get());
-					std::string locLabel = pLoc->getName() + " (" + std::to_string(pLoc->getAllActors().size()) + ")";
+					std::string locLabel = editorIcon(EditorIconLocation) + " " + pLoc->getName() + " (" + std::to_string(pLoc->getAllActors().size()) + ")";
 					if (isCurrent)
 						locLabel += " [current]";
 
@@ -670,7 +728,8 @@ namespace
 				}
 			}
 
-			if (ImGui::CollapsingHeader("Inventory", ImGuiTreeNodeFlags_DefaultOpen))
+			std::string inventoryHeader = editorIcon(EditorIconInventory) + "  Inventory";
+			if (ImGui::CollapsingHeader(inventoryHeader.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				PendingReparent unusedReparent;
 				ImGui::Text("Inventory Open: %s", rWorld.isInventoryOpen() ? "yes" : "no");
@@ -696,7 +755,7 @@ namespace
 			if (selectedActor)
 			{
 				ImGui::Separator();
-				ImGui::Text("Selected Actor: %s", selectedActor->getName().c_str());
+				ImGui::Text("%s  Selected Actor: %s", editorIcon(EditorIconActor).c_str(), selectedActor->getName().c_str());
 				ImGui::SameLine();
 				if (ImGui::Button("Delete Actor"))
 				{
@@ -810,6 +869,7 @@ i32 main(i32 argc, char* argv[])
 				ImGuiIO& io = ImGui::GetIO();
 				io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 				ImGui::StyleColorsDark();
+				loadEditorFonts();
 
 				ImGuiStyle& style = ImGui::GetStyle();
 				style.WindowRounding = 6.0f;
