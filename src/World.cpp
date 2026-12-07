@@ -38,19 +38,10 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 
 	if (retVal)
 	{
-		// Determine start location
-		for (uindex i = 0; (i < locations.size()) && !startLocation; ++i)
-		{
-			const auto& loc = locations[i];
-			if (loc->props.getBool("locationStart", false))
-				startLocation = loc.get();
-		}
-
-		if (!startLocation)
-			startLocation = findLocation("part1");
-
-		if (!startLocation)
-			startLocation = findLocation("0-0");
+		// Determine start location from World's currentLocation property, defaulting to first loaded location
+		std::string currentLocId = props.get("currentLocation");
+		if (!currentLocId.empty())
+			startLocation = findLocation(currentLocId);
 
 		if (!startLocation && !locations.empty())
 			startLocation = locations.front().get();
@@ -58,6 +49,7 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 		currentLocation = startLocation;
 		if (currentLocation)
 		{
+			props.set("currentLocation", currentLocation->getId());
 			camera.instantFrame(currentLocation->getBounds());
 
 			// Play initial sounds
@@ -106,7 +98,7 @@ observer_ptr<Location> World::findLocation(const std::string& rName) const
 	for (uindex i = 0; (i < locations.size()) && !retVal; ++i)
 	{
 		const auto& l = locations[i];
-		if (l && l->getName() == rName)
+		if (l && (l->getId() == rName || l->getName() == rName))
 			retVal = l.get();
 	}
 	return retVal;
@@ -118,6 +110,7 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 	if (loc && loc != currentLocation)
 	{
 		currentLocation = loc;
+		props.set("currentLocation", loc->getId());
 		camera.frameRect(loc->getBounds(), transitionTime, rEasing);
 		hideNoteBubble();
 
@@ -504,11 +497,15 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 			f32Rectangle inventoryRect = inventoryPod.getPodRect(camera.getViewportWidth(), camera.getViewportHeight());
 			bool insideSettingsPod = settingsRect.contains(rScreenPt);
 			bool insideInventoryPod = inventoryRect.contains(rScreenPt);
-			if (!insideSettingsPod && !insideInventoryPod)
+			if (!insideSettingsPod && !insideInventoryPod && (settingsPod.isExpanded || inventoryPod.isExpanded))
 			{
 				settingsPod.isExpanded = false;
 				inventoryPod.isExpanded = false;
 				inventoryOpen = false;
+				clickedActor = nullptr;
+				clickedInventorySlot = -1;
+				actorBeingDragged = nullptr;
+				retVal = true;
 			}
 		}
 

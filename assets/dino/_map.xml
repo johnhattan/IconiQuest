@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<game name="Dino" version="1.0">
+	<world>
+		<location name="primitives" x="0" y="0" w="800" h="600">
+			<glyph name="island" x="2818.6" y="1170.3" w="120" h="120" colorBackground="0xEACE6A" colorOutline="0xCAAE4A" sizeOutline="8" type="Draw" />
+			<glyph name="basement" x="2749.1" y="6854" w="590" h="460" colorBackground="0x000000" type="Draw" />
+			<glyph name="mountains" x="3344.2" y="1156.3" w="120" h="120" colorBackground="0x707070" colorOutline="0x707070" type="Draw" />
+			<glyph name="plain" x="5067.8" y="3196.9" w="120" h="120" colorBackground="0x007B0C" colorOutline="0x007B0C" type="Draw" />
+		</location>
+		<location name="locVictory" x="7490" y="204.6" w="900" h="675">
+			<glyph name="glyphRaft" x="325" y="450.9" w="240" h="240" glyph="glyphRaft" note="glyphFall" note1="glyphMountain" />
+		</location>
+		<location name="locDeathPterosaur" x="115" y="1839.2" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.8" w="240" h="240" glyph="glyphPersonDead" note="glyphDinoPterosaurBabies" note1="glyphDinner" />
+		</location>
+		<location name="locDeathMosasaurus" x="7721.1" y="4596.8" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.8" w="240" h="240" glyph="glyphPersonDead" note="glyphDinoMosasaurus" note1="glyphFishToggled" note2="glyphDinner" />
+		</location>
+		<location name="locDeathBridge" x="93.5" y="2653.4" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.9" w="240" h="240" glyph="glyphPersonDead" note="glyphFall" note1="glyphMountain" />
+		</location>
+		<location name="locDeathRaft" x="6163.5" y="73.4" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.9" w="240" h="240" glyph="glyphPersonDead" note="glyphFall" note1="glyphMountain" />
+		</location>
+		<location name="locDeathPlesiosaur" x="7613.5" y="1153.4" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.8" w="240" h="240" glyph="glyphPersonDead" note="glyphFall" note1="glyphMountain" />
+		</location>
+		<location name="locDeathVolcano" x="7658.9" y="2577.6" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphPersonDead" x="325" y="450.9" w="240" h="240" glyph="glyphPersonDead" note="glyphApeman1" note1="glyphFall" note2="glyphVolcano" />
+		</location>
+		<location name="locCave" x="4091.7" y="6730.4" w="900" h="675" colorBackground="0x000000">
+			<glyph name="glyphSkull" x="201.2" y="448.2" w="120" h="120" glyph="glyphSkull" />
+			<glyph name="glyphSkull" x="622.9" y="258.2" w="120" h="120" glyph="glyphSkull" />
+			<glyph name="glyphSkull" x="636.2" y="561.6" w="120" h="120" glyph="glyphSkull" />
+			<glyph name="glyphSkull" x="386.2" y="578.2" w="120" h="120" glyph="glyphSkull" />
+			<glyph name="glyphArrow" x="818.3" y="382.1" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="3-4" />
+			<item name="glyphJewel" x="223.3" y="219.6" w="120" h="120" glyph="glyphJewel" />
+			<item name="glyphRaft" x="403.3" y="294.6" w="120" h="120" glyph="glyphRaft" />
+		</location>
+		<location name="locBasement" x="2468.7" y="6742.7" w="900" h="675" colorBackground="0x303030">
+			<glyph name="glyphMouse" x="636.1" y="274.9" w="120" h="120" glyph="glyphMouse" moveDeltaX="-90" moveDeltaX1="10" moveDeltaY="20" moveDeltaY1="25" moveTime="0.3" soundMove="sfxMouse" />
+			<item name="glyphShovel" x="324.3" y="413.6" w="120" h="120" glyph="glyphShovel" />
+			<item name="glyphMachete" x="421" y="535.2" w="120" h="120" glyph="glyphMachete" />
+			<glyph name="glyphStairsUp" x="657.7" y="525.2" w="120" h="120" glyph="glyphStairsUp" glyphFlipHoriz="true" relocaterDest="1-3" />
+		</location>
+		<location name="5-6" x="6136.7" y="5291" w="900" h="675">
+		</location>
+		<location name="4-6" x="5223.3" y="5291" w="900" h="675">
+			<glyph name="glyphArrow" x="34.2" y="376.5" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-6" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="440.4" y="94" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="4-5" relocaterDestTime="0.75" />
+		</location>
+		<location name="3-6" x="4300" y="5287.7" w="900" h="675">
+			<glyph name="glyphDinoTrilobite" x="97.9" y="576" w="120" h="120" glyph="glyphDinoTrilobite" glyphFlipVert="true" moveDeltaX="10" moveDeltaY="200" moveTime="2" />
+			<glyph name="glyphDinoTrilobite" x="384.6" y="592.6" w="120" h="120" glyph="glyphDinoTrilobite" glyphFlipVert="true" moveDeltaX="-10" moveDeltaY="200" moveTime="2" />
+			<glyph name="glyphDinoTrilobite" x="678.2" y="583.9" w="120" h="120" glyph="glyphDinoTrilobite" moveDeltaX="10" moveDeltaY="20" moveTime="1" />
+			<glyph name="glyphArrow" x="430" y="102.3" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="3-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="812.5" y="361.1" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="4-6" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="27.5" y="268.6" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-6" relocaterDestTime="0.75" />
+		</location>
+		<location name="2-6" x="3377.9" y="5274.9" w="900" h="675">
+			<glyph name="glyphFish" x="187.6" y="571.7" w="120" h="120" glyph="glyphFish" moveDeltaX="180" moveDeltaY="10" moveTime="0.2" />
+			<glyph name="glyphArrow" x="82.7" y="300.2" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="1-6" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="797.2" y="266.9" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="3-6" relocaterDestTime="0.75" />
+		</location>
+		<location name="1-6" x="2448.8" y="5275.5" w="900" h="675">
+			<glyph name="glyphSeagull" x="254.1" y="398.1" w="120" h="120" glyph="glyphSeagull" moveDeltaX="-90" moveDeltaX1="10" moveDeltaX2="100" moveDeltaY="-50" moveDeltaY1="25" moveDeltaY2="-5" moveTime="0.3" />
+			<glyph name="glyphArrow" x="447.4" y="94.8" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="1-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="812.4" y="369.8" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="2-6" relocaterDestTime="0.75" />
+		</location>
+		<location name="0-6" x="1419.6" y="5370.5" w="900" h="675" locationStart="true">
+			<glyph name="glyphShip" x="200" y="418.3" w="120" h="120" glyph="glyphShip" note1="#.\nCopyright (c) 2015\nThe Code Zone\n.#" />
+			<glyph name="glyphLightning" x="346.7" y="420" w="120" h="120" glyph="glyphLightning" />
+			<glyph name="glyphSwim" x="498.3" y="420" w="120" h="120" glyph="glyphSwim" />
+			<glyph name="glyphArrow" x="756.7" y="192.5" w="60" h="60" glyph="glyphArrow" glyphRotation="45" relocaterDest="1-5" relocaterDestTime="0.75" />
+		</location>
+		<location name="5-5" x="6136.6" y="4591" w="900" h="675">
+			<glyph name="glyphDinoMosasaurus" x="635.7" y="381.1" w="160" h="160" glyph="glyphDinoMosasaurus" note="glyphFish" revealActor="glyphDinoMosasaurusBeach" revealTime="0.75" revealTrigger="glyphFishCaught" revealerHide="true" />
+			<glyph name="glyphArrow" x="23.4" y="384" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="4-5" relocaterDestTime="0.75" />
+			<glyph name="glyphCrab" x="161.4" y="521.4" w="120" h="120" glyph="glyphCrab" note="glyphPain" />
+			<glyph name="glyphArrow" x="363.4" y="86.5" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="5-4" relocaterDestTime="0.75" />
+			<glyph name="glyphDinoMosasaurusBeach" x="412.2" y="389.6" w="160" h="160" glyph="glyphDinoMosasaurus" glyphFlipHoriz="true" relocaterDest="locDeathMosasaurus" />
+		</location>
+		<location name="4-5" x="5211.6" y="4586" w="900" h="675">
+			<glyph name="glyphDinoBrontosaurus" x="518.4" y="324" w="160" h="160" glyph="glyphDinoBrontosaurus" moveDeltaX="-80" moveDeltaY="60" moveTime="1" />
+			<glyph name="glyphPalmTree" x="133.4" y="204" w="120" h="120" glyph="glyphPalmTree" />
+			<glyph name="glyphPalmTree" x="633.4" y="579" w="120" h="120" glyph="glyphPalmTree" />
+			<glyph name="glyphArrow" x="820.9" y="397.8" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="5-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="35.9" y="380.2" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="433.4" y="629" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="4-6" relocaterDestTime="0.75" />
+		</location>
+		<location name="3-5" x="4294.9" y="4581" w="900" h="675">
+			<glyph name="glyphSkull" x="438.8" y="541.8" w="120" h="120" glyph="glyphSkull" />
+			<glyph name="glyphPalmTree" x="546.3" y="622.6" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="false" revealActor="glyphSkull" revealTime="1" />
+			<glyph name="glyphArrow" x="86.3" y="351.5" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="2-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="816.3" y="386.5" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="4-5" relocaterDestTime="0.75" />
+			<glyph name="glyphPalmTree" x="302.6" y="181.5" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphDinoOviraptor" revealActor="glyphEggPalm" revealTime="0.5" revealTrigger="glyphShovel" revealTriggerKeep="true" />
+			<item name="glyphEggPalm" x="175.1" y="176.5" w="120" h="120" glyph="glyphEgg" glyphRotation="8" />
+			<glyph name="glyphArrow" x="437.6" y="86.5" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="3-4" relocaterDestTime="0.75" />
+		</location>
+		<location name="2-5" x="3379.5" y="4580" w="900" h="675">
+			<glyph name="glyphPalmTree" x="588.4" y="496.9" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphToucan" />
+			<glyph name="glyphPalmTree" x="161.8" y="510.3" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphToucan" note1="glyphMonkey" />
+			<glyph name="glyphPalmTree" x="668.4" y="256.9" w="120" h="120" glyph="glyphPalmTree" note="glyphMonkey" />
+			<glyph name="glyphArrow" x="20.5" y="355" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="1-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="823" y="375" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="3-5" relocaterDestTime="0.75" />
+		</location>
+		<location name="1-5" x="2438.7" y="4583" w="900" h="675">
+			<glyph name="glyphArrow" x="83.4" y="378.3" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="0-5" relocaterDestTime="0.75" />
+			<glyph name="glyphPalmTree" x="470.9" y="480" w="120" h="120" glyph="glyphPalmTree" note="glyphToucan" />
+			<glyph name="glyphPalmTree_Coconut" x="681.8" y="321.7" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" revealActor="glyphCoconut" revealTime="0.5" />
+			<glyph name="glyphPalmTree" x="332.5" y="177.3" w="120" h="120" glyph="glyphPalmTree" note="glyphToucan" />
+			<glyph name="glyphArrow" x="450.8" y="643.9" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="1-6" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="517.5" y="60.6" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="1-4" relocaterDestTime="0.75" />
+			<item name="glyphCoconut" x="773.4" y="415" w="120" h="120" glyph="glyphCoconut" />
+			<glyph name="glyphArrow" x="826.3" y="282" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="2-5" relocaterDestTime="0.75" />
+		</location>
+		<location name="0-5" x="1516.4" y="4584.9" w="900" h="675">
+			<glyph name="glyphArrow" x="800" y="352.5" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="1-5" relocaterDestTime="0.75" />
+			<glyph name="glyphCrab" x="81.4" y="355.4" w="120" h="120" glyph="glyphCrab" note="glyphPain" />
+		</location>
+		<location name="5-4" x="6120" y="3904.3" w="900" h="675">
+			<glyph name="glyphTree2" x="200" y="303.2" w="120" h="120" glyph="glyphTree2" revealActor="glyphFirewood" revealTime="0.5" revealTrigger="glyphMachete" revealTriggerKeep="true" />
+			<glyph name="glyphFirewood" x="267.5" y="405.7" w="120" h="120" glyph="glyphFirewood" />
+			<glyph name="glyphArrow" x="428.1" y="631" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="5-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="51.9" y="380.4" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="4-4" relocaterDestTime="0.75" />
+			<glyph name="glyphShip" x="772.5" y="410.7" w="120" h="120" glyph="glyphShip" />
+			<glyph name="glyphArrow" x="385" y="98.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="5-3" relocaterDestTime="0.75" />
+		</location>
+		<location name="4-4" x="5201.4" y="3901" w="900" h="675" sndThemeEnter="sndThemeHall">
+			<glyph name="glyphArrow" x="53.6" y="379" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="429.8" y="629.6" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="4-5" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="817.3" y="398.4" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="5-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="433.6" y="109" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="4-3" relocaterDestTime="0.75" />
+		</location>
+		<location name="3-4" x="4283.3" y="3901.8" w="900" h="675" sndThemeEnter="sndThemeHidden">
+			<glyph name="glyphCave" x="213" y="301.8" w="120" h="120" glyph="glyphCave" relocaterDest="locCave" relocaterDestTime="0" />
+			<glyph name="glyphGrass" x="273.8" y="320.1" w="120" h="120" glyph="glyphGrass" note="glyphSpider" revealActor="glyphCave" revealDeltaX="60" revealLoop="false" revealTime="0.75" revealTrigger="glyphMachete" revealTriggerKeep="true" />
+			<glyph name="glyphArrow" x="29.2" y="378.2" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="2-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="411.7" y="113.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="3-3" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="404.2" y="645.7" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="3-5" relocaterDestTime="0.75" />
+			<glyph name="glyphGrass" x="603.7" y="326.1" w="120" h="120" glyph="glyphGrass" note="glyphSpider" />
+			<glyph name="glyphGrass" x="415.4" y="518.9" w="120" h="120" glyph="glyphGrass" note="glyphSpider" />
+		</location>
+		<location name="2-4" x="3362.5" y="3892.5" w="900" h="675">
+			<glyph name="glyphArrow" x="18.8" y="370" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="1-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="821.2" y="390" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="3-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="437.5" y="87.5" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="2-3" relocaterDestTime="0.75" />
+			<glyph name="glyphPalmTree" x="352.5" y="400" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphMonkey" />
+		</location>
+		<location name="1-4" x="2432.8" y="3896.9" w="900" h="675" sndThemeEnter="sndThemeHall">
+			<glyph name="glyphPalmTree" x="425.1" y="190" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphToucan" note1="glyphKey" revealActor="glyphToucan" revealTime="1" revealTrigger="glyphCoconut" />
+			<glyph name="glyphPalmTree" x="698.4" y="313.4" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphMonkey" />
+			<glyph name="glyphPalmTree" x="298.4" y="536.7" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphMonkey" />
+			<item name="glyphKey" x="521.7" y="266.7" w="120" h="120" glyph="glyphKey" />
+			<glyph name="glyphArrow" x="78.4" y="371.7" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="0-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="508.4" y="616.7" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="1-5" relocaterDestTime="0.75" />
+			<glyph name="glyphToucan" x="383.4" y="301.7" w="120" h="120" glyph="glyphToucan" glyphRotation="270" revealActor="glyphKey" revealTime="0.5" />
+			<glyph name="glyphArrow" x="325.9" y="84.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="1-3" relocaterDestTime="0.75" />
+		</location>
+		<location name="0-4" x="1515.4" y="3899.4" w="900" h="675">
+			<item name="glyphBall" x="565.8" y="470.9" w="120" h="120" glyph="glyphBall" />
+			<item name="glyphWhistle" x="449.2" y="570.9" w="120" h="120" glyph="glyphWhistle" remnote="glyphGestureTapDouble" remnote1="glyphWhistle" type="WhistleActor" />
+			<glyph name="glyphGoal" x="470.8" y="219.2" w="120" h="120" glyph="glyphGoal" revealActor="glyphNet" revealTime="0.5" revealTrigger="glyphMachete" revealTriggerKeep="true" />
+			<glyph name="glyphArrow" x="830.8" y="369.2" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="1-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="391.9" y="91.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="0-3" relocaterDestTime="0.75" />
+			<item name="glyphNet" x="568.6" y="295.7" w="120" h="120" glyph="glyphNet" />
+			<glyph name="glyphDinoTrilobite" x="117.9" y="393.9" w="120" h="120" glyph="glyphDinoTrilobite" glyphRotation="270" moveDeltaX="-200" moveDeltaY="10" moveTime="2" />
+		</location>
+		<location name="5-3" x="6107.3" y="3218" w="900" h="675">
+			<glyph name="glyphArrow" x="356.5" y="619.8" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="5-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="32.7" y="396.7" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="4-3" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="302.7" y="84.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="5-2" relocaterDestTime="0.75" />
+			<glyph name="glyphFish" x="554.9" y="249.6" w="120" h="120" glyph="glyphFish" moveDeltaX="-20" moveDeltaY="5" moveTime="0.2" revealActor="glyphFishCaught" revealTime="0.5" revealTrigger="glyphFishingPole" revealerHide="true" />
+			<item name="glyphFishCaught" x="264.6" y="311.4" w="120" h="120" glyph="glyphFish" />
+		</location>
+		<location name="4-3" x="5180.6" y="3212.2" w="900" h="675">
+			<glyph name="glyphDinoStegosaurus" x="309.4" y="337.8" w="160" h="160" glyph="glyphDinoStegosaurus" />
+			<glyph name="glyphDinoStegosaurus" x="494.4" y="387.8" w="160" h="160" glyph="glyphDinoStegosaurus" />
+			<glyph name="glyphMountain" x="219.4" y="157.8" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphMountain" x="644.4" y="167.8" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphArrow" x="428.8" y="613.1" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="4-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="432.5" y="92.5" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="4-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="816.3" y="381.8" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="5-3" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="52.5" y="362.5" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-3" relocaterDestTime="0.75" />
+		</location>
+		<location name="3-3" x="4272.3" y="3208" w="900" h="675">
+			<glyph name="glyphRocks" x="377.7" y="432" w="120" h="120" glyph="glyphRocks" toggle="true" toggleLoop="false" toggleTrigger="glyphJewel" />
+			<glyph name="glyphApeman2" x="567.7" y="427" w="120" h="120" glyph="glyphApeman2" glyphFlipHorizontal="true" note="glyphEmotionAngry" type="ApeManActor" />
+			<glyph name="glyphApeman2" x="187.7" y="432" w="120" h="120" glyph="glyphApeman2" note="glyphAngry" type="ApeManActor" />
+			<glyph name="glyphArrow" x="367.7" y="99.5" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="3-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="397.7" y="644.5" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="3-4" relocaterDestTime="0.75" />
+		</location>
+		<location name="2-3" x="3360.2" y="3205.1" w="900" h="675">
+			<glyph name="glyphDinoTriceratops" x="151.8" y="566.1" w="160" h="160" glyph="glyphDinoTriceratops" note="glyphHeart" />
+			<glyph name="glyphArrow" x="419.8" y="654.9" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="2-4" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="389.8" y="109.9" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="2-2" relocaterDestTime="0.75" />
+			<glyph name="glyphDinoTriceratopsPlaceholder" x="344.8" y="442.4" w="160" h="160" glyph="glyphDinoTriceratopsPlaceholder" visible="false" note="glyphHeart" />
+		</location>
+		<location name="1-3" x="2433.6" y="3214.2" w="900" h="675">
+			<glyph name="glyphHut" x="393.5" y="430.2" w="160" h="160" glyph="glyphHut" note="glyphKey" revealActor="glyphStairsDown" revealLoop="false" revealTrigger="glyphKey" toggle="true" toggleTrigger="glyphKey" />
+			<glyph name="glyphStairsDown" x="509.3" y="516" w="120" h="120" glyph="glyphStairsDown" glyphFlipHoriz="true" relocaterDest="locBasement" relocaterDestTime="0" />
+			<glyph name="glyphArrow" x="407.7" y="654.4" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="1-4" relocaterDestTime="0.75" />
+			<glyph name="glyphPalmTree" x="556" y="252.7" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="false" note="glyphMonkey" />
+			<glyph name="glyphPalmTree" x="87.7" y="247.7" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphMonkey" revealActor="glyphCrab" revealTime="0.5" />
+			<glyph name="glyphPalmTree" x="207.7" y="547.7" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphToucan" />
+			<glyph name="glyphCrab" x="182.7" y="327.7" w="120" h="120" glyph="glyphCrab" note="glyphPain" />
+		</location>
+		<location name="0-3" x="1510" y="3215.2" w="900" h="675">
+			<glyph name="glyphArrow" x="434.8" y="127.9" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="0-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="477" y="600.8" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="0-4" relocaterDestTime="0.75" />
+			<glyph name="glyphCrab" x="223.3" y="371.5" w="120" h="120" glyph="glyphCrab" note="glyphPain" />
+		</location>
+		<location name="5-2" x="6109.9" y="2527.9" w="900" h="675">
+			<glyph name="glyphArrow" x="300.1" y="100.8" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="5-1" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="30.1" y="413.3" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="4-2" relocaterDestTime="0.75" />
+			<item name="glyphFishingPole" x="270.1" y="417.1" w="120" h="120" glyph="glyphFishingPole" />
+			<glyph name="glyphArrow" x="327.6" y="657.1" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="5-3" relocaterDestTime="0.75" />
+		</location>
+		<location name="4-2" x="5187.3" y="2515.5" w="900" h="675">
+			<glyph name="glyphPalmTree" x="356.5" y="525.8" w="120" h="120" glyph="glyphPalmTree" note="glyphToucan" />
+			<glyph name="glyphPalmTree" x="218.1" y="223.1" w="120" h="120" glyph="glyphPalmTree" note="glyphToucan" />
+			<glyph name="glyphPalmTree" x="542.7" y="314.5" w="120" h="120" glyph="glyphPalmTree" note="glyphMonkey" />
+			<glyph name="glyphArrow" x="794.6" y="403.5" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="5-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="407.1" y="634.8" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="4-3" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="30.9" y="384.2" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="3-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="410.9" y="114.2" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="4-1" relocaterDestTime="0.75" />
+		</location>
+		<location name="3-2" x="4272.3" y="2520.5" w="900" h="675">
+			<glyph name="glyphVolcano" x="305.3" y="257.2" w="240" h="240" glyph="glyphVolcano" note="glyphDirectionNo" />
+			<glyph name="glyphArrow" x="382.7" y="659.5" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="3-3" relocaterDestTime="0.75" type="VolcanoArrow" />
+			<glyph name="glyphApeman3-3" x="162.7" y="507" w="120" h="120" glyph="glyphApeman3" note="glyphEmotionHappy" />
+			<glyph name="glyphApeman3-4" x="542.7" y="502" w="120" h="120" glyph="glyphApeman3" glyphFlipHoriz="true" note="glyphEmotionHappy" />
+			<glyph name="glyphGrass" x="645" y="275.5" w="120" h="120" glyph="glyphGrass" note="glyphDinoOviraptor" revealActor="glyphEggVolcano" revealDeltaY="-20" revealLoop="false" revealTime="0.75" revealTrigger="glyphMachete" revealTriggerKeep="true" />
+			<glyph name="glyphGrass" x="124.8" y="310.7" w="120" h="120" glyph="glyphGrass" note="glyphSpider" />
+			<item name="glyphEggVolcano" x="652.6" y="366.4" w="120" h="120" glyph="glyphEgg" glyphRotation="8" />
+			<glyph name="glyphApeman3-1" x="265.2" y="614.5" w="120" h="120" glyph="glyphApeman3" note="glyphEmotionFurious" />
+			<glyph name="glyphApeman3-2" x="432.7" y="617" w="120" h="120" glyph="glyphApeman3" glyphFlipHoriz="true" note="glyphEmotionFurious" />
+		</location>
+		<location name="2-2" x="3351.1" y="2516.8" w="900" h="675">
+			<glyph name="glyphArrow" x="403.9" y="105.8" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="2-1" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="433.9" y="650.8" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="2-3" relocaterDestTime="0.75" />
+			<glyph name="glyphPalmTree" x="613.9" y="388.2" w="120" h="120" glyph="glyphPalmTree" glyphFlipHoriz="true" note="glyphMonkey" />
+			<glyph name="glyphPalmTree" x="193.9" y="523.2" w="120" h="120" glyph="glyphPalmTree" note="glyphToucan" />
+			<glyph name="glyphDinoTriceratopsPlaceholder" x="398.9" y="428.2" w="160" h="160" glyph="glyphDinoTriceratopsPlaceholder" visible="false" note="glyphHeart" />
+		</location>
+		<location name="1-2" x="2438.6" y="2529.2" w="900" h="675">
+			<glyph name="glyphDinoPterosaur" x="293.7" y="411.3" w="160" h="160" glyph="glyphDinoPterosaur" relocaterDest="0-1" relocaterDestTime="2" />
+			<glyph name="glyphMountain" x="358.7" y="596.3" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphMountain" x="328.7" y="146.3" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphMountain" x="743.7" y="351.3" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphArrow" x="43.7" y="416.3" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="0-2" relocaterDestTime="0.75" />
+			<glyph name="glyphDinoPterosaur" x="528.7" y="506.3" w="160" h="160" glyph="glyphDinoPterosaur" relocaterDest="0-1" relocaterDestTime="2" />
+		</location>
+		<location name="0-2" x="1502" y="2518.2" w="900" h="675">
+			<glyph name="glyphMountain" x="392.3" y="137.6" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphArrow" x="785.3" y="427.3" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="1-2" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="415.3" y="647.3" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="0-3" relocaterDestTime="0.75" />
+			<glyph name="glyphBridgeRope" x="381.4" y="345.9" w="120" h="120" glyph="glyphBridgeRope" relocaterDest="locDeathBridge" revealActor="glyphRope" revealActorTime="0.5" revealActorTrigger="glyphMachete" />
+			<glyph name="glyphRope" x="394.7" y="469.2" w="120" h="120" glyph="glyphRope" />
+		</location>
+		<location name="5-1" x="6127.4" y="1840.5" w="900" h="675">
+			<glyph name="glyphArrow" x="359.1" y="93.8" w="60" h="60" glyph="glyphArrow" glyphRotation="0" relocaterDest="5-0" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="306.6" y="645" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="5-2" relocaterDestTime="0.75" />
+			<glyph name="glyphSeagull" x="350.5" y="455.5" w="120" h="120" glyph="glyphSeagull" moveDeltaX="-10" moveDeltaX1="10" moveDeltaX2="20" moveDeltaY="-50" moveDeltaY1="25" moveDeltaY2="-5" moveTime="0.15" />
+		</location>
+		<location name="4-1" x="5197.3" y="1850.5" w="900" h="675">
+		</location>
+		<location name="3-1" x="4277.3" y="1830.5" w="900" h="675">
+		</location>
+		<location name="2-1" x="3351.1" y="1836.7" w="900" h="675">
+			<glyph name="glyphArrow" x="393.9" y="613.3" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="2-2" relocaterDestTime="0.75" />
+			<glyph name="glyphDinoTyrannosaur" x="358.9" y="275.8" w="160" h="160" glyph="glyphDinoTyrannosaur" note="glyphDinner" />
+			<glyph name="glyphDinoTriceratopsPlaceholder" x="363.9" y="453.3" w="160" h="160" glyph="glyphDinoTriceratopsPlaceholder" visible="false" note="glyphHeart" />
+		</location>
+		<location name="1-1" x="2436.1" y="1844.2" w="900" h="675">
+			<glyph name="glyphArrow" x="41.5" y="327.9" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="0-1" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="374.8" y="95.5" w="60" h="60" glyph="glyphArrow" glyphRotation="270" relocaterDest="1-0" relocaterDestTime="0.75" />
+			<glyph name="glyphArrow" x="405.1" y="625.8" w="60" h="60" glyph="glyphArrow" glyphRotation="180" relocaterDest="1-2" relocaterDestTime="0.75" />
+		</location>
+		<location name="0-1" x="1521.9" y="1838.4" w="900" h="675">
+			<glyph name="glyphDinoPterosaurBabies" x="345.4" y="341.9" w="160" h="160" glyph="glyphDinoPterosaurBabies" relocaterDest="locDeathPterosaur" relocaterDestTime="0" />
+			<glyph name="glyphDinoPterosaurBabies" x="517.7" y="348.9" w="160" h="160" glyph="glyphDinoPterosaurBabies" glyphFlipHoriz="true" relocaterDest="locDeathPterosaur" relocaterDestTime="0" />
+			<glyph name="glyphMountain" x="525.4" y="127.2" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphMountain" x="750.4" y="317.2" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" note="glyphRope" revealActor="glyphArrow" revealTrigger="glyphRope" />
+			<glyph name="glyphMountain" x="465.4" y="642.2" w="120" h="120" glyph="glyphMountain" glyphFlipHoriz="true" />
+			<glyph name="glyphArrow" x="795.4" y="392.2" w="60" h="60" glyph="glyphArrow" glyphRotation="90" relocaterDest="1-2" relocaterDestTime="0.75" />
+			<glyph name="glyphTree2" x="420.8" y="495.8" w="160" h="160" glyph="glyphTree2" revealActor="glyphEggPtero" revealTime="0.5" revealTrigger="glyphShovel" revealTriggerKeep="true" />
+			<item name="glyphEggPtero" x="276.9" y="564" w="160" h="160" glyph="glyphEgg" />
+		</location>
+		<location name="5-0" x="6124.4" y="1161.3" w="900" h="675">
+			<glyph name="glyphArrow" x="745.6" y="133.7" w="60" h="60" glyph="glyphArrow" glyphRotation="45" relocaterDest="locVictory" relocaterDestTime="0.75" />
+			<glyph name="glyphDinoPlesiosaur" x="465.6" y="343.7" w="160" h="160" glyph="glyphDinoPlesiosaur" />
+			<glyph name="glyphDock" x="235.6" y="458.7" w="160" h="160" glyph="glyphDock" glyphFlipHoriz="true" />
+		</location>
+		<location name="4-0" x="5194.4" y="1146.3" w="900" h="675">
+		</location>
+		<location name="3-0" x="4269.1" y="1141.6" w="900" h="675">
+		</location>
+		<location name="2-0" x="3348.2" y="1152.5" w="900" h="675">
+			<glyph name="glyphDinoTyrannosaurPlaceholder" x="376.8" y="332.5" w="160" h="160" glyph="glyphDinoTyrannosaurPlaceholder" note="glyphDinner" />
+		</location>
+		<location name="1-0" x="2433.2" y="1155" w="900" h="675">
+		</location>
+		<location name="0-0" x="1521.5" y="1152.5" w="900" h="675">
+		</location>
+	</world>
+</game>

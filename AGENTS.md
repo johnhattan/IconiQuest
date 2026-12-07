@@ -63,8 +63,10 @@ Rules:
 
 ### XML & asset loading
 - `IqXmlLoader` (`src/IqXmlLoader.hpp/.cpp`) loads `<game><world><location><item|glyph|entity>` hierarchies from `assets/<game>/_map.xml`.
-- `IqXmlLoader::saveWorld()` is currently a stub (not yet implemented).
-- `TmxLoader.*` is legacy/unused from before the XML cutover; do not add new TMX dependencies.
+- `IqXmlLoader::saveWorld()` serializes the in-memory `<game><world><location><item|glyph>` hierarchy to UTF-8 XML via `pugixml`.
+- Visibility uses `visible="false"` (default `visible="true"`), and `World::props["currentLocation"]` tracks the active/starting location.
+- `Location` and `Actor` have an immutable `id` (initialized from `name` if omitted) and a mutable display `name`; lookups (`findLocation`, `findActor`) match `id` or `name`.
+- `CommandRegistry` (`src/Commands.hpp/.cpp`) maps string command names (`go`, `load`, `reveal`, `reveal_sync`, `toggle`, and game-specific commands) to C++ handlers.
 - Resolve assets from project-root `assets/<game>` before falling back to legacy backup locations, without assuming the working directory is the repo root.
 
 ### Rendering, camera, and editor UI
@@ -75,7 +77,7 @@ Rules:
   - Mouse events passed to ImGui must be converted via `SDL_ConvertEventToRenderCoordinates`, and each context tracks its own DPI scale.
   - Closing the editor (via `~`, `X`, or closing the pop-out window) clears `selectedActor`, `selectedLocation`, and `worldOverview`, returning immediately to playable mode.
 
-### Coding style (adapted from BOM)
+### Coding style
 - **C++20**: Use `constexpr`, `enum class`, RAII, and `const` correctness.
 - **Header/impl consistency**: Keep headers `.hpp` and implementation `.cpp` consistent with existing codebase.
 - **Naming conventions**:
@@ -86,6 +88,9 @@ Rules:
 - **Geometry types**: Prefer value semantics for `Point<T>`, `Rect<T>`, and `Color`; avoid ad hoc object graphs.
 - Prefer `f32Point` for screen/world coordinates; use `i32Point` when integer semantics are needed (e.g., tile indices).
 - **Pointer ownership**: Use `observer_ptr<T>` for non-owning references into objects owned elsewhere (World, Location, etc.); document ownership when introducing new pointers.
+- **Control flow**:
+  - **Single return**: Functions must have a single `return` statement at the end (e.g., `return retVal;`); avoid early returns.
+  - **No `break` or `continue`**: `break` is only allowed inside `switch` statements (via `endcase`); use loop-condition flags or `if` blocks instead of `break`/`continue`.
 - **Code formatting**: Use clang-format with `.clang-format` config (tabs, Microsoft style, `endcase` support).
   - Brace wrapping: After function, class, struct, namespace, union, enum; before catch/else.
   - Indentation: 4-space tabs; no column limit.

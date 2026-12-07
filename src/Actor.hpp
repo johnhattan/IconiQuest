@@ -18,6 +18,7 @@ class World;
 
 struct Actor
 {
+	std::string id;
 	std::string name;
 	observer_ptr<Location> pLocation;
 	observer_ptr<Actor> pParent;
@@ -31,6 +32,8 @@ struct Actor
 
 	virtual ~Actor() = default;
 
+	std::string getId() const { return id.empty() ? name : id; }
+	void setId(const std::string& rId) { id = rId; }
 	std::string getName() const { return name; }
 	void setName(const std::string& rName) { name = rName; }
 

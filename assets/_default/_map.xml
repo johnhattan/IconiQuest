@@ -3,18 +3,18 @@
 	<world>
 		<location name="start" startup="true" x="0" y="0" w="800" h="600" colorBackground="#1A1A24">
 			<glyph
-				name="default_mouse"
-				x="320" y="280"
-				w="128" h="128"
-				glyph="glyphMouse"
-				hidden="false" />
+				name="mansion_button"
+				x="220" y="240"
+				w="144" h="144"
+				glyph="house"
+				onTap="load mansion" />
 
 			<glyph
-				name="default_dino"
-				x="500" y="300"
+				name="dino_button"
+				x="440" y="240"
 				w="144" h="144"
 				glyph="glyphDino"
-				hidden="false" />
+				onTap="load dino" />
 		</location>
 	</world>
 </game>

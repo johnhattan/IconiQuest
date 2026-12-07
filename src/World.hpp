@@ -38,6 +38,7 @@ struct World
 	observer_ptr<Actor> selectedActor;
 	observer_ptr<Location> selectedLocation;
 	bool worldOverview = false;
+	std::string pendingWorldLoad;
 	i32 clickedInventorySlot = -1;
 	f32Point clickStartPos;
 	f32 dragThreshold = 10.0f; // pixels

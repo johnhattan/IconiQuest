@@ -1,4 +1,5 @@
 #include "Actor.hpp"
+#include "Commands.hpp"
 #include "Animation.hpp"
 #include "AudioEngine.hpp"
 #include "GlyphCache.hpp"
@@ -7,7 +8,8 @@
 #include "pch.hpp"
 
 Actor::Actor(const std::string& rName, observer_ptr<Location> pLocation, const f32Point& rPos, const f32Size& rSize) :
-    name(rName),
+	id(rName),
+	name(rName),
     pLocation(pLocation),
     bounds(rPos, rSize)
 {
@@ -185,12 +187,12 @@ bool Actor::isHidden() const
 		if (pLocation && !pLocation->findActor(required))
 			retVal = true;
 	}
-	return retVal || props.getBool("hidden", false);
+	return retVal || !props.getBool("visible", true);
 }
 
 void Actor::setHidden(bool hidden)
 {
-	props.setBool("hidden", hidden);
+	props.setBool("visible", !hidden);
 }
 
 bool Actor::isDraggable() const
@@ -382,6 +384,17 @@ bool Actor::onTap(i32 numTaps)
 		observer_ptr<World> pWorld = pLocation->getWorld();
 		if (pWorld)
 		{
+			if (!retVal && props.has("onTap") && pLocation && pLocation->getWorld())
+			{
+				retVal = CommandRegistry::instance().execute(props.get("onTap"), *pLocation->getWorld(), *this, numTaps);
+			}
+
+			if (!retVal && props.has("loadWorld") && pLocation && pLocation->getWorld())
+			{
+				pLocation->getWorld()->pendingWorldLoad = props.get("loadWorld");
+				retVal = true;
+			}
+
 			if (!retVal && props.has("relocaterDest"))
 			{ // 1. Relocater check (change location within current game)
 				bool canRelocate = true;

@@ -16,6 +16,7 @@ class World;
 
 struct Location
 {
+	std::string id;
 	std::string name;
 	observer_ptr<World> pWorld;
 	PropertyDictionary props;
@@ -25,7 +26,10 @@ struct Location
 	Location(const std::string& rName, observer_ptr<World> pWorld);
 	~Location();
 
+	std::string getId() const { return id.empty() ? name : id; }
+	void setId(const std::string& rId) { id = rId; }
 	std::string getName() const { return name; }
+	void setName(const std::string& rName) { name = rName; }
 	observer_ptr<World> getWorld() const { return pWorld; }
 
 	PropertyDictionary& getProps() { return props; }
@@ -51,7 +55,7 @@ struct Location
 };
 
 inline Location::Location(const std::string& rName, observer_ptr<World> pWorld) :
-    name(rName), pWorld(pWorld)
+    id(rName), name(rName), pWorld(pWorld)
 {
 }
 
@@ -95,7 +99,7 @@ inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
 		std::vector<observer_ptr<Actor>> all = getAllActors();
 		for (observer_ptr<Actor> pActor : all)
 		{
-			if (pActor && pActor->getName() == rName)
+			if (pActor && (pActor->getId() == rName || pActor->getName() == rName))
 			{
 				retVal = pActor;
 				break;

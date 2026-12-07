@@ -2,6 +2,8 @@
 #include "AudioEngine.hpp"
 #include "FontEngine.hpp"
 #include "GlyphCache.hpp"
+#include "Commands.hpp"
+#include "IqXmlLoader.hpp"
 #include "World.hpp"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -255,12 +257,13 @@ namespace
 		return (assetsRoot / "_default" / "fonts" / "SourceSansPro-Black.ttf").string();
 	}
 
-	void renderPropertyTable(const char* rLabel, PropertyDictionary& rProps, bool editable = false, bool showHeader = true)
+	void renderPropertyTable(const char* rLabel, PropertyDictionary& rProps, bool editable = false, bool showHeader = true, bool hideBoundsProps = false)
 	{
 		bool open = !showHeader || ImGui::CollapsingHeader(rLabel, ImGuiTreeNodeFlags_DefaultOpen);
 		if (open)
 		{
-			if (ImGui::BeginTable(rLabel, editable ? 4 : 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 220.0f)))
+			f32 tableHeight = std::max(100.0f, ImGui::GetContentRegionAvail().y - (editable ? 34.0f : 0.0f));
+			if (ImGui::BeginTable(rLabel, editable ? 4 : 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, tableHeight)))
 			{
 				ImGui::TableSetupColumn("Property");
 				ImGui::TableSetupColumn("Value");
@@ -272,6 +275,8 @@ namespace
 				std::string keyToRemove;
 				for (const std::string& rKey : rProps.allKeys())
 				{
+					if (hideBoundsProps && (rKey == "x" || rKey == "y" || rKey == "w" || rKey == "h" || rKey == "width" || rKey == "height" || rKey == "container"))
+						continue;
 					ImGui::PushID(rKey.c_str());
 					ImGui::TableNextRow();
 					ImGui::TableSetColumnIndex(0);
@@ -313,17 +318,27 @@ namespace
 				static char newKey[128] = "";
 				static char newVal[256] = "";
 				ImGui::PushID(rLabel);
-				ImGui::SetNextItemWidth(140.0f);
-				ImGui::InputTextWithHint("##newKey", "Property", newKey, sizeof(newKey));
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(180.0f);
-				ImGui::InputTextWithHint("##newVal", "Value", newVal, sizeof(newVal));
-				ImGui::SameLine();
-				if (ImGui::Button("Add") && newKey[0] != '\0')
+				if (ImGui::BeginTable("##AddPropRow", 4, ImGuiTableFlags_None, ImVec2(0.0f, 0.0f)))
 				{
-					rProps.set(newKey, newVal);
-					newKey[0] = '\0';
-					newVal[0] = '\0';
+					ImGui::TableSetupColumn("Property");
+					ImGui::TableSetupColumn("Value");
+					ImGui::TableSetupColumn("State");
+					ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed, 40.0f);
+					ImGui::TableNextRow();
+					ImGui::TableSetColumnIndex(0);
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					ImGui::InputTextWithHint("##newKey", "Property", newKey, sizeof(newKey));
+					ImGui::TableSetColumnIndex(1);
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					ImGui::InputTextWithHint("##newVal", "Value", newVal, sizeof(newVal));
+					ImGui::TableSetColumnIndex(3);
+					if (ImGui::Button("Add", ImVec2(-FLT_MIN, 0.0f)) && newKey[0] != '\0')
+					{
+						rProps.set(newKey, newVal);
+						newKey[0] = '\0';
+						newVal[0] = '\0';
+					}
+					ImGui::EndTable();
 				}
 				ImGui::PopID();
 			}
@@ -390,28 +405,39 @@ namespace
 
 	std::string generateUniqueActorName(const Location& rLocation, const std::string& rBase = "actor")
 	{
-		for (i32 i = 1; i < 10000; ++i)
+		std::string retVal = rBase + "_new";
+		bool found = false;
+		for (i32 i = 1; i < 10000 && !found; ++i)
 		{
 			std::string candidate = rBase + "_" + std::to_string(i);
 			if (!rLocation.findActor(candidate))
-				return candidate;
+			{
+				retVal = candidate;
+				found = true;
+			}
 		}
-		return rBase + "_new";
+		return retVal;
 	}
 
 	std::string generateUniqueLocationName(const World& rWorld, const std::string& rBase = "location")
 	{
-		for (i32 i = 1; i < 10000; ++i)
+		std::string retVal = rBase + "_new";
+		bool found = false;
+		for (i32 i = 1; i < 10000 && !found; ++i)
 		{
 			std::string candidate = rBase + "_" + std::to_string(i);
 			if (!rWorld.findLocation(candidate))
-				return candidate;
+			{
+				retVal = candidate;
+				found = true;
+			}
 		}
-		return rBase + "_new";
+		return retVal;
 	}
 
 	i32 hitTestResizeCorner(const Camera& rCamera, const f32Rectangle& rWorldBounds, const f32Point& rMousePt, f32Point& rOutAnchorWorld)
 	{
+		i32 retVal = -1;
 		f32Rectangle screenBounds = rCamera.worldToScreenRect(rWorldBounds);
 		f32Point screenCorners[4] = {
 			{ screenBounds.x, screenBounds.y },
@@ -425,15 +451,15 @@ namespace
 			{ rWorldBounds.x + rWorldBounds.w, rWorldBounds.y },
 			{ rWorldBounds.x, rWorldBounds.y }
 		};
-		for (i32 c = 0; c < 4; ++c)
+		for (i32 c = 0; c < 4 && retVal < 0; ++c)
 		{
 			if (screenCorners[c].distance(rMousePt) <= 10.0f)
 			{
 				rOutAnchorWorld = oppositeWorld[c];
-				return c;
+				retVal = c;
 			}
 		}
-		return -1;
+		return retVal;
 	}
 
 	f32Rectangle computeResizedBounds(const f32Point& rAnchorWorld, const f32Point& rMouseWorld, bool squareLock, f32 minSize)
@@ -469,9 +495,19 @@ namespace
 		return retVal;
 	}
 
-	bool loadEditorPopOutPref()
+	struct EditorPrefs
 	{
 		bool poppedOut = false;
+		f32 winX = 20.0f;
+		f32 winY = 20.0f;
+		f32 winW = 780.0f;
+		f32 winH = 560.0f;
+		f32 propsWidth = -1.0f;
+	};
+
+	EditorPrefs loadEditorPrefs()
+	{
+		EditorPrefs prefs;
 		std::filesystem::path prefsPath = getEditorPrefsPath();
 		if (!prefsPath.empty())
 		{
@@ -480,21 +516,50 @@ namespace
 			while (std::getline(in, line))
 			{
 				if (line.rfind("poppedOut=", 0) == 0)
-					poppedOut = (line.substr(10) == "1" || line.substr(10) == "true");
+					prefs.poppedOut = (line.substr(10) == "1" || line.substr(10) == "true");
+				else if (line.rfind("winX=", 0) == 0)
+					prefs.winX = std::stof(line.substr(5));
+				else if (line.rfind("winY=", 0) == 0)
+					prefs.winY = std::stof(line.substr(5));
+				else if (line.rfind("winW=", 0) == 0)
+					prefs.winW = std::stof(line.substr(5));
+				else if (line.rfind("winH=", 0) == 0)
+					prefs.winH = std::stof(line.substr(5));
+				else if (line.rfind("propsWidth=", 0) == 0)
+					prefs.propsWidth = std::stof(line.substr(11));
 			}
 		}
-		return poppedOut;
+		return prefs;
 	}
 
-	void saveEditorPopOutPref(bool poppedOut)
+	void saveEditorPrefs(const EditorPrefs& rPrefs)
 	{
 		std::filesystem::path prefsPath = getEditorPrefsPath();
 		if (!prefsPath.empty())
 		{
 			std::ofstream out(prefsPath, std::ios::trunc);
 			if (out.is_open())
-				out << "poppedOut=" << (poppedOut ? "1" : "0") << "\n";
+			{
+				out << "poppedOut=" << (rPrefs.poppedOut ? "1" : "0") << "\n";
+				out << "winX=" << rPrefs.winX << "\n";
+				out << "winY=" << rPrefs.winY << "\n";
+				out << "winW=" << rPrefs.winW << "\n";
+				out << "winH=" << rPrefs.winH << "\n";
+				out << "propsWidth=" << rPrefs.propsWidth << "\n";
+			}
 		}
+	}
+
+	bool loadEditorPopOutPref()
+	{
+		return loadEditorPrefs().poppedOut;
+	}
+
+	void saveEditorPopOutPref(bool poppedOut)
+	{
+		EditorPrefs prefs = loadEditorPrefs();
+		prefs.poppedOut = poppedOut;
+		saveEditorPrefs(prefs);
 	}
 
 	std::string capitalizeFirst(std::string value)
@@ -531,10 +596,34 @@ namespace
 		return title;
 	}
 
+	enum class EditorSelectionType
+	{
+		None,
+		World,
+		Location,
+		Actor,
+		Pod
+	};
+
 	void renderDebugWindow(World& rWorld, bool& rVisible, EditorWindowState& rEditorWin)
 	{
-		observer_ptr<Actor>& selectedActor = rWorld.selectedActor;
+		static EditorSelectionType editorSelection = EditorSelectionType::None;
+		static observer_ptr<Pod> selectedPod = nullptr;
+		static std::string selectedPodLabel;
 
+		observer_ptr<Actor>& selectedActor = rWorld.selectedActor;
+		if (selectedActor)
+		{
+			editorSelection = EditorSelectionType::Actor;
+			selectedPod = nullptr;
+		}
+		else if (rWorld.selectedLocation)
+		{
+			editorSelection = EditorSelectionType::Location;
+			selectedPod = nullptr;
+		}
+
+		static EditorPrefs savedPrefs = loadEditorPrefs();
 		ImGuiWindowFlags windowFlags = ImGuiWindowFlags_None;
 		if (rEditorWin.poppedOut)
 		{
@@ -544,13 +633,79 @@ namespace
 		}
 		else
 		{
-			ImGui::SetNextWindowPos(ImVec2(20.0f, 20.0f), ImGuiCond_FirstUseEver);
-			ImGui::SetNextWindowSize(ImVec2(520.0f, 560.0f), ImGuiCond_FirstUseEver);
+			ImGui::SetNextWindowPos(ImVec2(savedPrefs.winX, savedPrefs.winY), ImGuiCond_FirstUseEver);
+			ImGui::SetNextWindowSize(ImVec2(savedPrefs.winW, savedPrefs.winH), ImGuiCond_FirstUseEver);
 			ImGui::SetNextWindowCollapsed(false, ImGuiCond_FirstUseEver);
 		}
 
 		if (ImGui::Begin("Editor / Debug", &rVisible, windowFlags))
 		{
+			static f32 propsWidth = savedPrefs.propsWidth;
+			const f32 splitterWidth = 6.0f;
+			f32 availWidth = ImGui::GetContentRegionAvail().x;
+			if (propsWidth < 0.0f)
+				propsWidth = availWidth * 0.5f;
+			f32 minLeftWidth = 180.0f;
+			f32 minPropsWidth = 200.0f;
+			if (availWidth > minLeftWidth + minPropsWidth + splitterWidth)
+				propsWidth = std::clamp(propsWidth, minPropsWidth, availWidth - minLeftWidth - splitterWidth);
+			f32 leftWidth = std::max(100.0f, availWidth - propsWidth - splitterWidth);
+
+			bool layoutChanged = false;
+			if (!rEditorWin.poppedOut)
+			{
+				ImVec2 wp = ImGui::GetWindowPos();
+				ImVec2 ws = ImGui::GetWindowSize();
+				if (wp.x != savedPrefs.winX || wp.y != savedPrefs.winY || ws.x != savedPrefs.winW || ws.y != savedPrefs.winH)
+				{
+					savedPrefs.winX = wp.x;
+					savedPrefs.winY = wp.y;
+					savedPrefs.winW = ws.x;
+					savedPrefs.winH = ws.y;
+					layoutChanged = true;
+				}
+			}
+			if (propsWidth != savedPrefs.propsWidth)
+			{
+				savedPrefs.propsWidth = propsWidth;
+				layoutChanged = true;
+			}
+			if (layoutChanged)
+			{
+				savedPrefs.poppedOut = rEditorWin.poppedOut;
+				saveEditorPrefs(savedPrefs);
+			}
+
+			ImGui::BeginChild("EditorTreePane", ImVec2(leftWidth, 0.0f), ImGuiChildFlags_None);
+
+			static std::string lastSaveMessage;
+			if (ImGui::Button("Save"))
+			{
+				char* prefPath = SDL_GetPrefPath("IconiQuest", "IconiQuest");
+				if (prefPath)
+				{
+					std::filesystem::path saveDir(prefPath);
+					SDL_free(prefPath);
+					std::filesystem::path savePath;
+					for (int idx = 0; idx < 1000 && savePath.empty(); ++idx)
+					{
+						char filename[32] = "";
+						std::snprintf(filename, sizeof(filename), "save%03d.xml", idx);
+						std::filesystem::path candidate = saveDir / filename;
+						if (!std::filesystem::exists(candidate))
+							savePath = candidate;
+					}
+					if (!savePath.empty() && IqXmlLoader::saveWorld(rWorld, savePath.string()))
+						lastSaveMessage = "Saved " + savePath.filename().string();
+					else
+						lastSaveMessage = "Save failed";
+				}
+			}
+			ImGui::SameLine();
+			if (!lastSaveMessage.empty())
+			{
+				ImGui::TextDisabled("%s", lastSaveMessage.c_str());
+			}
 			if (ImGui::Button(rEditorWin.poppedOut ? "Dock In Game" : "Pop Out Window"))
 				rEditorWin.toggleRequested = true;
 			ImGui::SameLine();
@@ -580,7 +735,14 @@ namespace
 			std::string worldHeader = editorIcon(EditorIconWorld) + "  World";
 			if (ImGui::CollapsingHeader(worldHeader.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
 			{
-				renderPropertyTable("World Properties", rWorld.props, true, false);
+				bool worldSelected = (editorSelection == EditorSelectionType::World && !selectedActor && !rWorld.selectedLocation);
+				if (ImGui::Selectable("World Properties", worldSelected))
+				{
+					selectedActor = nullptr;
+					rWorld.selectedLocation = nullptr;
+					selectedPod = nullptr;
+					editorSelection = EditorSelectionType::World;
+				}
 
 				static char newLocName[128] = "";
 				ImGui::SetNextItemWidth(180.0f);
@@ -632,11 +794,17 @@ namespace
 						locFlags |= ImGuiTreeNodeFlags_Selected | ImGuiTreeNodeFlags_DefaultOpen;
 
 					bool locOpen = ImGui::TreeNodeEx(pLoc.get(), locFlags, "%s", locLabel.c_str());
-					if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() && !isCurrent)
+					if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
 					{
 						selectedActor = nullptr;
-						rWorld.changeLocation(pLoc->getName(), 0.25f, "cubicOut");
-						pLocation = rWorld.getCurrentLocation();
+						selectedPod = nullptr;
+						rWorld.selectedLocation = pLoc.get();
+						editorSelection = EditorSelectionType::Location;
+						if (!isCurrent && !rWorld.worldOverview)
+						{
+							rWorld.changeLocation(pLoc->getName(), 0.25f, "cubicOut");
+							pLocation = rWorld.getCurrentLocation();
+						}
 					}
 
 					if (ImGui::BeginDragDropTarget())
@@ -728,34 +896,58 @@ namespace
 				}
 			}
 
-			std::string inventoryHeader = editorIcon(EditorIconInventory) + "  Inventory";
-			if (ImGui::CollapsingHeader(inventoryHeader.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+			if (ImGui::CollapsingHeader("Pods", ImGuiTreeNodeFlags_DefaultOpen))
 			{
-				PendingReparent unusedReparent;
-				ImGui::Text("Inventory Open: %s", rWorld.isInventoryOpen() ? "yes" : "no");
-				for (usize i = 0; i < rWorld.inventoryItems.size(); ++i)
+				if (ImGui::Selectable("Settings Pod", editorSelection == EditorSelectionType::Pod && selectedPod == &rWorld.settingsPod))
 				{
-					observer_ptr<Actor> pActor = rWorld.inventoryItems[i];
-					if (pActor)
-					{
-						std::string slotLabel = "Slot " + std::to_string(i);
-						if (ImGui::TreeNode(slotLabel.c_str()))
-						{
-							renderActorNode(pActor, selectedActor, unusedReparent);
-							ImGui::TreePop();
-						}
-					}
-					else
-					{
-						ImGui::TextDisabled("Slot %zu: empty", i);
-					}
+					selectedActor = nullptr;
+					rWorld.selectedLocation = nullptr;
+					selectedPod = &rWorld.settingsPod;
+					selectedPodLabel = "Settings Pod";
+					editorSelection = EditorSelectionType::Pod;
+				}
+				if (ImGui::Selectable("Inventory Pod", editorSelection == EditorSelectionType::Pod && selectedPod == &rWorld.inventoryPod))
+				{
+					selectedActor = nullptr;
+					rWorld.selectedLocation = nullptr;
+					selectedPod = &rWorld.inventoryPod;
+					selectedPodLabel = "Inventory Pod";
+					editorSelection = EditorSelectionType::Pod;
 				}
 			}
+			ImGui::EndChild();
 
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::InvisibleButton("##EditorSplitter", ImVec2(splitterWidth, ImGui::GetContentRegionAvail().y));
+			if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+			if (ImGui::IsItemActive())
+				propsWidth -= ImGui::GetIO().MouseDelta.x;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			ImVec2 sMin = ImGui::GetItemRectMin();
+			ImVec2 sMax = ImGui::GetItemRectMax();
+			ImU32 splitterCol = ImGui::IsItemHovered() || ImGui::IsItemActive() ? IM_COL32(160, 160, 180, 200) : IM_COL32(90, 90, 100, 140);
+			drawList->AddLine(ImVec2((sMin.x + sMax.x) * 0.5f, sMin.y), ImVec2((sMin.x + sMax.x) * 0.5f, sMax.y), splitterCol, 2.0f);
+
+			ImGui::SameLine(0.0f, 0.0f);
+			if (ImGui::BeginChild("PropertiesPane", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+			{
+				ImGui::TextUnformatted("Properties");
+				ImGui::Separator();
 			if (selectedActor)
 			{
-				ImGui::Separator();
-				ImGui::Text("%s  Selected Actor: %s", editorIcon(EditorIconActor).c_str(), selectedActor->getName().c_str());
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("%s  Actor:", editorIcon(EditorIconActor).c_str());
+				ImGui::SameLine();
+				char actorNameBuf[128] = "";
+				std::snprintf(actorNameBuf, sizeof(actorNameBuf), "%s", selectedActor->getName().c_str());
+				ImGui::SetNextItemWidth(160.0f);
+				if (ImGui::InputText("##ActorName", actorNameBuf, sizeof(actorNameBuf)))
+				{
+					std::string newName(actorNameBuf);
+					if (!newName.empty())
+						selectedActor->setName(newName);
+				}
 				ImGui::SameLine();
 				if (ImGui::Button("Delete Actor"))
 				{
@@ -763,61 +955,168 @@ namespace
 					if (pActorLoc)
 						pActorLoc->removeActor(selectedActor);
 					selectedActor = nullptr;
+					editorSelection = EditorSelectionType::None;
 				}
-			}
+				if (selectedActor)
+					ImGui::TextDisabled("ID: %s", selectedActor->getId().c_str());
 
-			if (selectedActor)
-			{
-				if (pLocation && selectedActor->getLocation() == pLocation)
+				if (selectedActor)
 				{
-					observer_ptr<Actor> currParent = selectedActor->getParent();
-					std::string parentName = currParent ? currParent->getName() : "(Location Root)";
-					if (ImGui::BeginCombo("Parent", parentName.c_str()))
+					observer_ptr<Location> pActorLoc = selectedActor->getLocation();
+					if (pActorLoc)
 					{
-						if (ImGui::Selectable("(Location Root)", !currParent))
-							pLocation->reparentActor(selectedActor, nullptr);
-
-						for (observer_ptr<Actor> candidate : pLocation->getAllActors())
+						observer_ptr<Actor> currParent = selectedActor->getParent();
+						std::string parentName = currParent ? currParent->getName() : "(Location Root)";
+						if (ImGui::BeginCombo("Parent", parentName.c_str()))
 						{
-							if (candidate && candidate != selectedActor && !candidate->isDescendantOf(selectedActor))
+							if (ImGui::Selectable("(Location Root)", !currParent))
+								pActorLoc->reparentActor(selectedActor, nullptr);
+
+							for (observer_ptr<Actor> candidate : pActorLoc->getAllActors())
 							{
-								bool isSelected = (currParent == candidate);
-								if (ImGui::Selectable(candidate->getName().c_str(), isSelected))
-									pLocation->reparentActor(selectedActor, candidate);
+								if (candidate && candidate != selectedActor && !candidate->isDescendantOf(selectedActor))
+								{
+									bool isSelected = (currParent == candidate);
+									if (ImGui::Selectable(candidate->getName().c_str(), isSelected))
+										pActorLoc->reparentActor(selectedActor, candidate);
+								}
+							}
+							ImGui::EndCombo();
+						}
+					}
+
+					if (ImGui::BeginCombo("Move to Location", selectedActor->getLocation() ? selectedActor->getLocation()->getName().c_str() : "(none)"))
+					{
+						for (const auto& pLoc : rWorld.getLocations())
+						{
+							if (!pLoc)
+								continue;
+							bool isCurrent = (selectedActor->getLocation() == pLoc.get());
+							if (ImGui::Selectable(pLoc->getName().c_str(), isCurrent) && !isCurrent)
+							{
+								f32Point localOffset(pLoc->getBounds().w * 0.5f, pLoc->getBounds().h * 0.5f);
+								pLoc->takeActor(selectedActor);
+								selectedActor->setPos(localOffset);
 							}
 						}
 						ImGui::EndCombo();
 					}
+
+					f32Point pos = selectedActor->getPos();
+					f32Point worldPos = selectedActor->getWorldPos();
+					f32 size[2] = { selectedActor->getWidth(), selectedActor->getHeight() };
+
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted("Pos(");
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::SetNextItemWidth(110.0f);
+					if (ImGui::DragFloat2("##ActorPos", &pos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+						selectedActor->setPos(pos);
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::TextUnformatted(")  Size(");
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::SetNextItemWidth(110.0f);
+					if (ImGui::DragFloat2("##ActorSize", size, 1.0f, 1.0f, 4096.0f, "%.1f"))
+						selectedActor->setSize(size[0], size[1]);
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::TextUnformatted(")");
+
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted("World Pos(");
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::SetNextItemWidth(110.0f);
+					if (ImGui::DragFloat2("##ActorWorldPos", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+						selectedActor->setWorldPos(worldPos);
+					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::TextUnformatted(")");
+
+					renderPropertyTable("Actor Properties", selectedActor->props, true, false, true);
 				}
-
-				if (ImGui::BeginCombo("Move to Location", selectedActor->getLocation() ? selectedActor->getLocation()->getName().c_str() : "(none)"))
-				{
-					for (const auto& pLoc : rWorld.getLocations())
-					{
-						if (!pLoc)
-							continue;
-						bool isCurrent = (selectedActor->getLocation() == pLoc.get());
-						if (ImGui::Selectable(pLoc->getName().c_str(), isCurrent) && !isCurrent)
-						{
-							f32Point localOffset(pLoc->getBounds().w * 0.5f, pLoc->getBounds().h * 0.5f);
-							pLoc->takeActor(selectedActor);
-							selectedActor->setPos(localOffset);
-						}
-					}
-					ImGui::EndCombo();
-				}
-
-				f32Point pos = selectedActor->getPos();
-				f32Point worldPos = selectedActor->getWorldPos();
-				f32 size[2] = { selectedActor->getWidth(), selectedActor->getHeight() };
-				if (ImGui::DragFloat2("Local Pos (x, y)", &pos.x, 1.0f))
-					selectedActor->setPos(pos);
-				ImGui::Text("World Pos: %.1f, %.1f", worldPos.x, worldPos.y);
-				if (ImGui::DragFloat2("Size (w, h)", size, 1.0f, 1.0f, 4096.0f))
-					selectedActor->setSize(size[0], size[1]);
-
-				renderPropertyTable("Selected Properties", selectedActor->props, true);
 			}
+			else if (rWorld.selectedLocation)
+			{
+				observer_ptr<Location> selLoc = rWorld.selectedLocation;
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("%s  Location:", editorIcon(EditorIconLocation).c_str());
+				ImGui::SameLine();
+				char locNameBuf[128] = "";
+				std::snprintf(locNameBuf, sizeof(locNameBuf), "%s", selLoc->getName().c_str());
+				ImGui::SetNextItemWidth(180.0f);
+				if (ImGui::InputText("##LocationName", locNameBuf, sizeof(locNameBuf)))
+				{
+					std::string newName(locNameBuf);
+					if (!newName.empty() && !rWorld.findLocation(newName))
+						selLoc->setName(newName);
+				}
+				ImGui::TextDisabled("ID: %s", selLoc->getId().c_str());
+
+				f32Rectangle bounds = selLoc->getBounds();
+				f32 pos[2] = { bounds.x, bounds.y };
+				f32 size[2] = { bounds.w, bounds.h };
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted("Pos(");
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::SetNextItemWidth(110.0f);
+				if (ImGui::DragFloat2("##LocPos", pos, 1.0f, 0.0f, 0.0f, "%.1f"))
+				{
+					bounds.x = pos[0];
+					bounds.y = pos[1];
+					selLoc->setBounds(bounds);
+					selLoc->props.setFloat("x", bounds.x);
+					selLoc->props.setFloat("y", bounds.y);
+				}
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::TextUnformatted(")  Size(");
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::SetNextItemWidth(110.0f);
+				if (ImGui::DragFloat2("##LocSize", size, 1.0f, 16.0f, 8192.0f, "%.1f"))
+				{
+					bounds.w = size[0];
+					bounds.h = size[1];
+					selLoc->setBounds(bounds);
+					selLoc->props.setFloat("w", bounds.w);
+					selLoc->props.setFloat("h", bounds.h);
+				}
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::TextUnformatted(")");
+
+				renderPropertyTable("Location Properties", selLoc->props, true, false, true);
+			}
+			else if (editorSelection == EditorSelectionType::Pod && selectedPod)
+			{
+				ImGui::Text("Pod: %s", selectedPodLabel.c_str());
+				const char* cornerNames[] = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" };
+				int cornerIdx = static_cast<int>(selectedPod->corner);
+				if (ImGui::Combo("Corner", &cornerIdx, cornerNames, 4))
+					selectedPod->corner = static_cast<PodCorner>(cornerIdx);
+				ImGui::DragFloat("Expanded Width", &selectedPod->expandedWidth, 1.0f, 16.0f, 2048.0f);
+				ImGui::DragFloat("Expanded Height", &selectedPod->expandedHeight, 1.0f, 16.0f, 2048.0f);
+				ImGui::DragFloat("Icon Size", &selectedPod->iconSize, 1.0f, 8.0f, 512.0f);
+				ImGui::DragFloat("Anim Duration", &selectedPod->animationDuration, 0.05f, 0.05f, 5.0f);
+				ImGui::Checkbox("Expanded", &selectedPod->isExpanded);
+
+				char glyphBuf[128] = "";
+				std::snprintf(glyphBuf, sizeof(glyphBuf), "%s", selectedPod->glyphName.c_str());
+				if (ImGui::InputText("Glyph", glyphBuf, sizeof(glyphBuf)))
+					selectedPod->glyphName = glyphBuf;
+
+				char easingBuf[128] = "";
+				std::snprintf(easingBuf, sizeof(easingBuf), "%s", selectedPod->easingName.c_str());
+				if (ImGui::InputText("Easing", easingBuf, sizeof(easingBuf)))
+					selectedPod->easingName = easingBuf;
+			}
+			else if (editorSelection == EditorSelectionType::World)
+			{
+				std::string worldName = rWorld.props.get("name", "World");
+				ImGui::Text("%s  World: %s", editorIcon(EditorIconWorld).c_str(), worldName.c_str());
+				renderPropertyTable("World Properties", rWorld.props, true, false);
+			}
+			else
+			{
+				ImGui::TextDisabled("Select a World, Location, Actor, or Pod to inspect its properties.");
+			}
+			}
+			ImGui::EndChild();
 		}
 		ImGui::End();
 	}
@@ -825,6 +1124,7 @@ namespace
 
 i32 main(i32 argc, char* argv[])
 {
+	CommandRegistry::instance().registerDefaultCommands();
 	i32 retVal = 0;
 
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS))
@@ -1267,6 +1567,18 @@ i32 main(i32 argc, char* argv[])
 
 							AnimationManager::instance().update(dt);
 							world.update(dt);
+
+							if (!world.pendingWorldLoad.empty())
+							{
+								std::string nextMapName = world.pendingWorldLoad;
+								world.pendingWorldLoad.clear();
+								std::filesystem::path nextMapPath = resolveMapPath(nextMapName);
+								world.setCurrentGame(nextMapName);
+								if (world.load(nextMapPath.string(), nextMapPath.parent_path().string()))
+								{
+									SDL_SetWindowTitle(window, buildWindowTitle(world).c_str());
+								}
+							}
 
 							std::string currentWindowTitle = buildWindowTitle(world);
 							if (currentWindowTitle != lastWindowTitle)
