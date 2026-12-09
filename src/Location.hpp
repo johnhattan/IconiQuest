@@ -2,7 +2,7 @@
 /*
  * Location
  *
- * Represents one room/location in a game world.  Location owns its Actor
+ * Represents one room/location in a game world.  Location owns its Glyph
  * objects, local property dictionary, bounds, background rendering state,
  * and room-local lifecycle operations.
  *
@@ -10,7 +10,7 @@
  * and actor placement through this room abstraction.
  */
 
-#include "Actor.hpp"
+#include "Glyph.hpp"
 #include "pch.hpp"
 class World;
 
@@ -21,7 +21,7 @@ struct Location
 	observer_ptr<World> pWorld;
 	PropertyDictionary props;
 	f32Rectangle bounds;
-	std::vector<std::unique_ptr<Actor>> actors;
+	std::vector<std::unique_ptr<Glyph>> actors;
 
 	Location(const std::string& rName, observer_ptr<World> pWorld);
 	~Location();
@@ -39,15 +39,15 @@ struct Location
 	void setBounds(const f32Rectangle& rBounds) { bounds = rBounds; }
 	f32Point getOrigin() const { return { props.getFloat("x", bounds.x), props.getFloat("y", bounds.y) }; }
 
-	const std::vector<std::unique_ptr<Actor>>& getActors() const { return actors; }
-	std::vector<std::unique_ptr<Actor>>& getActors() { return actors; }
-	std::vector<observer_ptr<Actor>> getAllActors() const;
+	const std::vector<std::unique_ptr<Glyph>>& getActors() const { return actors; }
+	std::vector<std::unique_ptr<Glyph>>& getActors() { return actors; }
+	std::vector<observer_ptr<Glyph>> getAllActors() const;
 
-	void addActor(std::unique_ptr<Actor> pActor);
-	observer_ptr<Actor> findActor(const std::string& rName) const;
-	std::unique_ptr<Actor> removeActor(observer_ptr<Actor> pActor);
-	void takeActor(observer_ptr<Actor> pActor);
-	bool reparentActor(observer_ptr<Actor> pActor, observer_ptr<Actor> pNewParent);
+	void addActor(std::unique_ptr<Glyph> pActor);
+	observer_ptr<Glyph> findActor(const std::string& rName) const;
+	std::unique_ptr<Glyph> removeActor(observer_ptr<Glyph> pActor);
+	void takeActor(observer_ptr<Glyph> pActor);
+	bool reparentActor(observer_ptr<Glyph> pActor, observer_ptr<Glyph> pNewParent);
 
 	Color getBackgroundColor() const;
 	void revert();
@@ -61,7 +61,7 @@ inline Location::Location(const std::string& rName, observer_ptr<World> pWorld) 
 
 inline Location::~Location() = default;
 
-inline void collectActorsPreOrder(const std::vector<std::unique_ptr<Actor>>& rList, std::vector<observer_ptr<Actor>>& rOut)
+inline void collectActorsPreOrder(const std::vector<std::unique_ptr<Glyph>>& rList, std::vector<observer_ptr<Glyph>>& rOut)
 {
 	for (const auto& pActor : rList)
 	{
@@ -73,14 +73,14 @@ inline void collectActorsPreOrder(const std::vector<std::unique_ptr<Actor>>& rLi
 	}
 }
 
-inline std::vector<observer_ptr<Actor>> Location::getAllActors() const
+inline std::vector<observer_ptr<Glyph>> Location::getAllActors() const
 {
-	std::vector<observer_ptr<Actor>> all;
+	std::vector<observer_ptr<Glyph>> all;
 	collectActorsPreOrder(actors, all);
 	return all;
 }
 
-inline void Location::addActor(std::unique_ptr<Actor> pActor)
+inline void Location::addActor(std::unique_ptr<Glyph> pActor)
 {
 	if (pActor)
 	{
@@ -91,25 +91,26 @@ inline void Location::addActor(std::unique_ptr<Actor> pActor)
 	}
 }
 
-inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
+inline observer_ptr<Glyph> Location::findActor(const std::string& rName) const
 {
-	observer_ptr<Actor> retVal;
+	observer_ptr<Glyph> retVal;
 	if (!rName.empty())
 	{
-		std::vector<observer_ptr<Actor>> all = getAllActors();
-		for (observer_ptr<Actor> pActor : all)
+		std::vector<observer_ptr<Glyph>> all = getAllActors();
+		for (usize i = 0; i < all.size() && !retVal; ++i)
 		{
+			observer_ptr<Glyph> pActor = all[i];
 			if (pActor && (pActor->getId() == rName || pActor->getName() == rName))
 			{
 				retVal = pActor;
-				break;
 			}
 		}
 
 		if (!retVal)
 		{
-			for (observer_ptr<Actor> pActor : all)
+			for (usize i = 0; i < all.size() && !retVal; ++i)
 			{
+				observer_ptr<Glyph> pActor = all[i];
 				if (pActor)
 				{
 					const std::string& rActorName = pActor->getName();
@@ -121,7 +122,6 @@ inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
 					if (caseInsensitiveMatch)
 					{
 						retVal = pActor;
-						break;
 					}
 				}
 			}
@@ -130,12 +130,12 @@ inline observer_ptr<Actor> Location::findActor(const std::string& rName) const
 	return retVal;
 }
 
-inline std::unique_ptr<Actor> Location::removeActor(observer_ptr<Actor> pTarget)
+inline std::unique_ptr<Glyph> Location::removeActor(observer_ptr<Glyph> pTarget)
 {
 	auto it = std::find_if(actors.begin(), actors.end(),
-	    [pTarget](const std::unique_ptr<Actor>& pActor) { return pActor.get() == pTarget.get(); });
+	    [pTarget](const std::unique_ptr<Glyph>& pActor) { return pActor.get() == pTarget.get(); });
 
-	std::unique_ptr<Actor> taken;
+	std::unique_ptr<Glyph> taken;
 	if (it != actors.end())
 	{
 		taken = std::move(*it);
@@ -145,15 +145,15 @@ inline std::unique_ptr<Actor> Location::removeActor(observer_ptr<Actor> pTarget)
 	}
 	else
 	{
-		for (const auto& pActor : actors)
+		for (usize i = 0; i < actors.size() && !taken; ++i)
 		{
+			const auto& pActor = actors[i];
 			if (pActor)
 			{
 				taken = pActor->removeChild(pTarget);
 				if (taken)
 				{
 					taken->setLocation(nullptr);
-					break;
 				}
 			}
 		}
@@ -161,31 +161,34 @@ inline std::unique_ptr<Actor> Location::removeActor(observer_ptr<Actor> pTarget)
 	return taken;
 }
 
-inline bool Location::reparentActor(observer_ptr<Actor> pActor, observer_ptr<Actor> pNewParent)
+inline bool Location::reparentActor(observer_ptr<Glyph> pActor, observer_ptr<Glyph> pNewParent)
 {
-	if (!pActor || pActor == pNewParent)
-		return false;
-	if (pNewParent && pNewParent->isDescendantOf(pActor))
-		return false;
-	if (pActor->getParent() == pNewParent)
-		return false;
+	bool retVal = false;
+	if (pActor && pActor != pNewParent)
+	{
+		bool invalidParent = pNewParent && pNewParent->isDescendantOf(pActor);
+		bool alreadyParented = pActor->getParent() == pNewParent;
+		if (!invalidParent && !alreadyParented)
+		{
+			f32Point savedWorldPos = pActor->getWorldPos();
+			std::unique_ptr<Glyph> owned = removeActor(pActor);
+			if (owned)
+			{
+				observer_ptr<Glyph> pMoved = owned.get();
+				if (pNewParent)
+					pNewParent->addChild(std::move(owned));
+				else
+					addActor(std::move(owned));
 
-	f32Point savedWorldPos = pActor->getWorldPos();
-	std::unique_ptr<Actor> owned = removeActor(pActor);
-	if (!owned)
-		return false;
-
-	observer_ptr<Actor> pMoved = owned.get();
-	if (pNewParent)
-		pNewParent->addChild(std::move(owned));
-	else
-		addActor(std::move(owned));
-
-	pMoved->setWorldPos(savedWorldPos);
-	return true;
+				pMoved->setWorldPos(savedWorldPos);
+				retVal = true;
+			}
+		}
+	}
+	return retVal;
 }
 
-inline void Location::takeActor(observer_ptr<Actor> pActor)
+inline void Location::takeActor(observer_ptr<Glyph> pActor)
 {
 	if (pActor)
 	{
@@ -194,7 +197,7 @@ inline void Location::takeActor(observer_ptr<Actor> pActor)
 		{
 			if (pOldLoc)
 			{
-				std::unique_ptr<Actor> pPtr = pOldLoc->removeActor(pActor);
+				std::unique_ptr<Glyph> pPtr = pOldLoc->removeActor(pActor);
 				if (pPtr)
 					addActor(std::move(pPtr));
 			}
@@ -214,18 +217,18 @@ inline Color Location::getBackgroundColor() const
 inline void Location::revert()
 {
 	props.revert();
-	std::vector<observer_ptr<Actor>> all = getAllActors();
-	for (observer_ptr<Actor> pActor : all)
+	std::vector<observer_ptr<Glyph>> all = getAllActors();
+	for (observer_ptr<Glyph> pActor : all)
 		if (pActor)
 			pActor->props.revert();
-	for (observer_ptr<Actor> pActor : all)
+	for (observer_ptr<Glyph> pActor : all)
 		if (pActor)
 			pActor->onPlace();
 }
 
 inline void Location::render(SDL_Renderer* pRenderer, f32 alpha)
 {
-	for (observer_ptr<Actor> pActor : getAllActors())
+	for (observer_ptr<Glyph> pActor : getAllActors())
 		if (pActor)
 			pActor->render(pRenderer, alpha);
 }

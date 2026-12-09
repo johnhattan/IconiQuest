@@ -2,14 +2,34 @@
 #include "pch.hpp"
 
 struct World;
-class Actor;
+class Glyph;
 
 struct CommandContext
 {
 	World& world;
-	Actor& actor;
+	Glyph& actor;
 	std::vector<std::string> args;
+	std::unordered_map<std::string, std::string> kwargs;
 	i32 numTaps = 1;
+	std::unordered_set<std::string> visibleAtStart;
+
+	std::string get(const std::string& rKey, const std::string& rDefault = "") const
+	{
+		std::string retVal = rDefault;
+		auto it = kwargs.find(rKey);
+		if (it != kwargs.end())
+			retVal = it->second;
+		return retVal;
+	}
+
+	f32 getFloat(const std::string& rKey, f32 defaultVal = 0.0f) const
+	{
+		f32 retVal = defaultVal;
+		auto it = kwargs.find(rKey);
+		if (it != kwargs.end() && !it->second.empty())
+			retVal = std::stof(it->second);
+		return retVal;
+	}
 };
 
 using CommandFunc = std::function<bool(CommandContext&)>;
@@ -21,7 +41,7 @@ public:
 
 	void registerCommand(const std::string& rName, CommandFunc fn);
 	bool hasCommand(const std::string& rName) const;
-	bool execute(const std::string& rCommandLine, World& rWorld, Actor& rActor, i32 numTaps = 1) const;
+	bool execute(const std::string& rCommandLine, World& rWorld, Glyph& rActor, i32 numTaps = 1) const;
 	void registerDefaultCommands();
 
 private:

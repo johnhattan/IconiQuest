@@ -1,217 +1,225 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <game name="Mansion Mystery" version="1.0">
-	<world>
-		<location name="part1" startup="true" x="9076.6" y="544.2" w="698.4" h="495"
-			locationStart="true" soundEnter="sfxDoorClose" soundThemeEnter="sndThemeHall"
-			soundThemeNumTimes="999">
-			<glyph name="glyphRug" x="265" y="397.5" w="120" h="120" glyph="glyphRug"
-				revealActor="key-skeleton" revealDeltaX="-25" revealLoop="true" revealTime="0.5">
-				<item name="key-skeleton" x="85.2" y="-10.5" w="60" h="60" glyph="key-skeleton"
-					visible="false" soundItemDrag="sfxKey" soundItemDrop="sfxKey" />
+	<world currentLocation="part1" moveSpeed="200">
+		<location name="part1" x="9076.6" y="544.2" w="698.4" h="495" soundEnter="sfxDoorClose" soundThemeEnter="sndThemeHall" soundThemeNumTimes="999">
+			<glyph name="glyphRug" x="265" y="397.5" w="120" h="120" moved="false" onTap="moverelative -100 50 ease=backOut sound=sfxKey reversible=true; reveal key-skeleton reversible=false" />
+			<glyph name="glyphDoorNext" x="27.5" y="362.5" w="120" h="120" glyph="glyphDoorNext" onTap="relocate part2 time=1 ease=backOut sound=sfxDoorOpen" />
+			<glyph name="glyphTable" x="510.9" y="343.3" w="120" h="120" onTap="reveal glyphNoteInstructions reversible=false; reveal copyright reversible=false ifVisible=glyphNoteInstructions">
+				<glyph name="glyphNoteInstructions" x="-65" y="-107.5" w="120" h="120" visible="false" glyph="glyphNote" note="glyphDoorNext" note1="glyphDoorNext" note2="glyphDoorNext" note3="glyphWalking" />
+				<glyph name="copyright" x="62.5" y="-110" w="120" h="120" visible="false" note="#\nCopyright (c) 2015\nThe Code Zone\n#" />
 			</glyph>
-			<glyph name="glyphDoorNext" x="27.5" y="362.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part2" relocaterDestEasing="backOut" relocaterDestTime="1"
-				soundRelocate="sfxDoorOpen" />
-			<glyph name="glyphTable" x="510.9" y="343.3" w="120" h="120" glyph="glyphTable"
-				revealActorSync="glyphNoteInstructions" revealActorSync1="copyright"
-				revealLoop="false" revealTime="0.5">
-				<glyph name="glyphNoteInstructions" x="-65" y="-107.5" w="120" h="120"
-					glyph="glyphNote" visible="false" note="glyphDoorNext" note1="glyphDoorNext"
-					note2="glyphDoorNext" note3="glyphWalking" />
-				<glyph name="copyright" x="62.5" y="-110" w="120" h="120" visible="false"
-					note="#\nCopyright (c) 2015\nThe Code Zone\n#" />
-			</glyph>
-			<glyph name="glyphDino" x="200.9" y="114.6" w="45" h="45" glyph="glyphDino" />
+			<glyph name="key-skeleton" x="286.441" y="389.046" w="60" h="60" visible="false" draggable="true" soundItemDrag="sfxKey" soundItemDrop="sfxKey" />
 		</location>
-
-		<location name="partLose" startup="false" x="710" y="1107.5" w="760" h="515"
-			soundThemeEnter="sndThemeDeath">
-			<glyph name="glyphTombstone" x="315" y="297.5" w="120" h="120" glyph="glyphTombstone"
-				note="glyphBottleToggled" note1="glyphGlassToggled" note2="glyphSkull" />
-			<glyph name="_podSettingsRestart" x="467.5" y="487.5" w="120" h="120"
-				type="MapRevertActor" />
+		<location name="partLose" x="710" y="1107.5" w="760" h="515" soundThemeEnter="sndThemeDeath">
+			<glyph name="glyphTombstone" x="315" y="297.5" w="120" h="120" glyph="glyphTombstone" note="glyphBottleToggled" note1="glyphGlassToggled" note2="glyphSkull" />
+			<glyph name="_podSettingsRestart" x="467.5" y="487.5" w="120" h="120" type="MapRevertActor" />
 		</location>
-		<location name="partWin" startup="false" x="20" y="597.5" w="642.5" h="492.5"
-			soundThemeEnter="sndThemeVictory">
+		<location name="partWin" x="20" y="597.5" w="642.5" h="492.5" soundThemeEnter="sndThemeVictory">
 			<glyph name="glyphSmile" x="251.5" y="291.6" w="120" h="120" glyph="glyphSmile" />
 			<glyph name="_podSettingsRestart" x="380" y="485" w="120" h="120" type="MapRevertActor" />
 		</location>
-		<location name="part11" startup="false" x="671.4" y="594.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
-			<glyph name="glyphTable" x="341.1" y="350" w="120" h="120" glyph="glyphTable"
-				revealActor="glyphBottle" revealActor1="glyphNote" revealLoop="false"
-				revealTime="0.5">
-				<item name="glyphBottle" x="-63.3" y="-103.5" w="120" h="120" glyph="glyphBottle"
-					note="glyphCorkscrew" soundToggle="sfxCork" toggle="true" toggleLoop="false"
-					toggleTrigger="glyphCorkscrew" />
-				<glyph name="glyphNote" x="73.5" y="-111" w="120" h="120" glyph="glyphNote"
-					note="glyphBottle" note1="glyphCorkscrew" note2="glyphGlassToggled"
-					note3="glyphSmile" />
+		<location name="part11" x="671.4" y="594.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+			<glyph name="glyphTable" x="341.1" y="350" w="120" h="120" glyph="glyphTable" onTap="reveal glyphBottle glyphNote reversible=false" revealLoop="false">
+				<glyph name="glyphBottle" x="-63.3" y="-103.5" w="120" h="120" draggable="true" glyph="glyphBottle" note="glyphCorkscrew" soundToggle="sfxCork" toggle="true" toggleLoop="false" toggleTrigger="glyphCorkscrew" />
+				<glyph name="glyphNote" x="73.5" y="-111" w="120" h="120" glyph="glyphNote" note="glyphBottle" note1="glyphCorkscrew" note2="glyphGlassToggled" note3="glyphSmile" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="partWin" relocaterDestTime="1" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate partWin time=1 sound=sfxDoorOpen" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part10" relocaterDestTime="1" />
+			 onTap="relocate part10 time=1" />
 		</location>
-		<location name="partHidden" startup="false" x="1509.1" y="90" w="795.9" h="472.4"
-			sndThemeEnter="sndThemeHidden">
+		<location name="partHidden" x="1509.1" y="90" w="795.9" h="472.4" soundThemeEnter="sndThemeHidden">
 			<glyph name="glyphDoorPrev" x="347" y="457.1" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part10" relocaterDestTime="1" />
-			<glyph name="glyphPerson" x="194.9" y="328.1" w="120" h="120" glyph="glyphPerson"
-				hiddenUnlessActor="glyphLampToggled" note="glyphGunToggled" note1="glyphLamp"
-				soundNote="sfxCryMan" toggle="true" toggleLoop="false"
-				toggleTrigger="glyphGunToggled" />
+			 onTap="relocate part10 time=1" />
+			<glyph name="glyphPerson" x="194.9" y="328.1" w="120" h="120" visible="false"
+				glyph="glyphPerson" hiddenUnlessActor="glyphLampToggled"
+			 note="glyphGunToggled" note1="glyphLamp" soundNote="sfxCryMan"
+				toggle="true" toggleLoop="false" toggleTrigger="glyphGunToggled" />
 			<glyph name="glyphLamp" x="458.4" y="242.5" w="120" h="120" glyph="glyphLamp"
-				soundCustom="sfxGunshot" toggle="true" type="LampActor" />
-			<item name="glyphMoney" x="85.9" y="410" w="120" h="120" glyph="glyphMoney"
-				visible="false" soundItemDrag="sfxCoins" soundItemDrop="sfxCoins" />
+			 soundCustom="sfxGunshot" toggle="true"
+				type="LampActor" />
+			<glyph name="glyphMoney" x="85.9" y="410" w="120" h="120" visible="false"
+				draggable="true" glyph="glyphMoney"
+				soundItemDrag="sfxCoins" soundItemDrop="sfxCoins" />
 		</location>
-		<location name="part10" startup="false" x="1511.6" y="589.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part10" x="1511.6" y="589.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part11" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			
+				onTap="relocate part11 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part9" relocaterDestTime="1" />
+			 onTap="relocate part9 time=1" />
 			<glyph name="glyphCurtain1" x="412.9" y="140.8" w="120" h="120" glyph="glyphCurtain"
-				glyphRevealed="glyphCurtainR" revealActor="glyphDoor" revealDeltaX="30"
-				revealTime="0.75">
+				glyphRevealed="glyphCurtainR"
+				onTap="reveal glyphDoor reversible=true time=0.75" revealDeltaX="30">
 				<glyph name="glyphDoor" x="-60.8" y="0" w="120" h="120" glyph="glyphDoor"
-					glyphToggled="glyphDoorNext" note="glyphKnife" relocaterDest="partHidden"
-					relocaterDestTime="1" toggle="true" toggleLoop="false"
-					toggleTrigger="glyphKnife" toggleTriggerKeep="true" />
+					glyphToggled="glyphDoorNext"
+					note="glyphKnife" onTap="relocate partHidden time=1" toggle="true"
+					toggleLoop="false" toggleTrigger="glyphKnife" toggleTriggerKeep="true" />
 			</glyph>
 			<glyph name="glyphCurtain2" x="288.4" y="140.8" w="120" h="120" glyph="glyphCurtain"
-				glyphRevealed="glyphCurtainL" revealActor="glyphDoor" revealDeltaX="-30"
-				revealTime="0.75" />
+				glyphRevealed="glyphCurtainL"
+				onTap="reveal glyphDoor reversible=true time=0.75" revealDeltaX="-30" />
 		</location>
-		<location name="part9" startup="false" x="2341.6" y="579.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part9" x="2341.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDesk" x="209.3" y="176.9" w="120" h="120" glyph="glyphDesk"
-				note="glyphLock" revealActorSync="glyphMap" revealActorSync1="glyphDrawer"
-				revealLoop="false" revealTime="1" revealTrigger="glyphKey" soundReveal="sfxDrawer">
-				<item name="glyphMap" x="76.8" y="134.1" w="120" h="120" glyph="glyphMap" />
-				<glyph name="glyphDrawer" x="181.2" y="20.6" w="120" h="120" glyph="glyphDrawer"
-					revealActor="glyphEnvelope" revealTime="1" soundReveal="sfxDrawer">
+			 note="glyphLock" revealActorSync="glyphMap"
+				revealActorSync1="glyphDrawer" revealLoop="false" revealTime="1"
+				revealTrigger="glyphKey" revealed="false" soundReveal="sfxDrawer">
+				<glyph name="glyphMap" x="76.8" y="134.1" w="120" h="120" visible="false"
+					draggable="true" glyph="glyphMap" />
+				<glyph name="glyphDrawer" x="181.2" y="20.6" w="120" h="120" visible="false"
+					glyph="glyphDrawer"
+					onTap="reveal glyphEnvelope reversible=true time=1 sound=sfxDrawer">
 					<glyph name="glyphEnvelope" x="40.6" y="155.1" w="120" h="120"
-						glyph="glyphEnvelope" note="glyphKnife" revealActor="glyphCombination"
-						revealTime="1" revealTrigger="glyphKnife" revealTriggerKeep="true"
-						soundReveal="sfxTear">
-						<item name="glyphCombination" x="75.8" y="113.6" w="120" h="120"
-							glyph="glyphCombination" />
+						glyph="glyphEnvelope" note="glyphKnife"
+						revealActor="glyphCombination" revealTime="1" revealTrigger="glyphKnife"
+						revealTriggerKeep="true" revealed="false" soundReveal="sfxTear">
+						<glyph name="glyphCombination" x="75.8" y="113.6" w="120" h="120"
+							visible="false" draggable="true" glyph="glyphCombination"
+						 />
 					</glyph>
 				</glyph>
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part10" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part10 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part8" relocaterDestTime="1" />
+			 onTap="relocate part8 time=1" />
 		</location>
-		<location name="part8" startup="false" x="3191.6" y="579.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
-			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part7" relocaterDestTime="1" />
+		<location name="part8" x="3191.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev" onTap="relocate part7 time=1" />
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part9" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part9 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphDresser" x="317.5" y="207.5" w="120" h="120" glyph="glyphDresser"
-				revealActorSync="glyphCandle" revealActorSync1="glyphGlass" revealLoop="false"
-				revealTime="0.75" soundReveal="sfxDrawer">
-				<item name="glyphCandle" x="107.1" y="98.9" w="120" h="120" glyph="glyphCandle"
+			 revealActorSync="glyphCandle"
+				revealActorSync1="glyphGlass" revealLoop="false" revealed="false">
+				<glyph name="glyphCandle" x="107.1" y="98.9" w="120" h="120" visible="false"
+					draggable="true" glyph="glyphCandle"
 					soundToggle="sfxMatch" toggle="true" toggleLoop="false" toggleTime="1"
 					toggleTrigger="glyphMatchToggled" />
-				<item name="glyphGlass" x="-47.3" y="131.5" w="120" h="120" glyph="glyphGlass"
-					relocaterDest="*.partLose" relocaterDestTime="0.5" soundToggle="sfxFill"
-					toggle="true" toggleLoop="false" toggleTrigger="glyphBottleToggled" />
+				<glyph name="glyphGlass" x="-47.3" y="131.5" w="120" h="120" visible="false"
+					draggable="true" glyph="glyphGlass"
+					onTap="relocate *.partLose time=0.5" soundToggle="sfxFill" toggle="true"
+					toggleLoop="false" toggleTrigger="glyphBottleToggled" />
 			</glyph>
 		</location>
-		<location name="part7" startup="false" x="4031.6" y="559.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part7" x="4031.6" y="559.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part8" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part8 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part6" relocaterDestTime="1" />
-			<glyph name="glyphMirror" x="339.6" y="440.8" w="120" h="120" glyph="glyphMirror"
-				hiddenUnlessActor="inventory.glyphCandleToggled" revealActor="glyphKnife"
-				revealLoop="false" revealTime="1">
-				<item name="glyphKnife" x="-272.7" y="-303" w="120" h="120" glyph="glyphKnife" />
+			 onTap="relocate part6 time=1" />
+			<glyph name="glyphMirror" x="339.6" y="440.8" w="120" h="120" visible="false"
+				glyph="glyphMirror" hiddenUnlessActor="inventory.glyphCandleToggled"
+			 onTap="reveal glyphKnife reversible=false time=1"
+				revealLoop="false">
+				<glyph name="glyphKnife" x="-272.7" y="-303" w="120" h="120" draggable="true"
+					glyph="glyphKnife" />
 			</glyph>
 		</location>
-		<location name="part6" startup="false" x="4911.6" y="579.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part6" x="4911.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall"
+			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part7" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part7 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphTable" x="325.3" y="310.4" w="120" h="120" glyph="glyphTable"
-				revealActor="glyphBook" revealDeltaX="60" revealTime="0.5"
-				soundReveal="sfxFurniture">
-				<item name="glyphBook" x="-19.2" y="-7.8" w="71.2" h="71.2" glyph="glyphBook"
-					glyphToggled="glyphBookRevealed" revealActor="glyphWindup" revealLoop="false"
-					revealTime="0.5">
-					<item name="glyphWindup" x="56.2" y="64.5" w="63.8" h="63.8" glyph="glyphWindup" />
-				</item>
+			
+				onTap="reveal glyphBook reversible=true sound=sfxFurniture" revealDeltaX="60">
+				<glyph name="glyphBook" x="-19.2" y="-7.8" w="71.2" h="71.2" draggable="true"
+					glyph="glyphBook" glyphToggled="glyphBookRevealed"
+				 onTap="reveal glyphWindup reversible=false" revealLoop="false">
+					<glyph name="glyphWindup" x="56.2" y="64.5" w="63.8" h="63.8" draggable="true"
+						glyph="glyphWindup" />
+				</glyph>
 			</glyph>
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part5" relocaterDestTime="1" />
+			 onTap="relocate part5 time=1" />
 			<glyph name="glyphVase" x="320.7" y="190.8" w="120" h="120" glyph="glyphVase"
-				revealActor="glyphBullet" revealDeltaX="-60" revealDeltaY="60" revealLoop="false"
-				revealTime="1" soundReveal="sfxVase">
-				<item name="glyphBullet" x="-148.9" y="257.6" w="120" h="120" glyph="glyphBullet" />
+			
+				onTap="reveal glyphBullet reversible=false time=1 sound=sfxVase" revealDeltaX="-60"
+				revealDeltaY="60" revealLoop="false">
+				<glyph name="glyphBullet" x="-148.9" y="257.6" w="120" h="120" draggable="true"
+					glyph="glyphBullet" />
 			</glyph>
 		</location>
-		<location name="part5" startup="false" x="5761.6" y="579.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part5" x="5761.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall"
+			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part4" relocaterDestTime="1" />
+			 onTap="relocate part4 time=1" />
 			<glyph name="glyphPiano" x="266.1" y="454.1" w="120" h="120" glyph="glyphPiano"
-				revealActor="glyphMatch" revealLoop="false" revealTime="0.5" soundReveal="sfxPiano"
+			
+				onTap="reveal glyphMatch reversible=false sound=sfxPiano" revealLoop="false"
 				soundRevealDuration="0.35" soundTap="sfxPiano">
-				<item name="glyphMatch" x="83.9" y="-85.8" w="120" h="120" glyph="glyphMatch"
-					soundToggle="sfxMatch" toggle="true" toggleLoop="false" />
+				<glyph name="glyphMatch" x="83.9" y="-85.8" w="120" h="120" draggable="true"
+					glyph="glyphMatch" soundToggle="sfxMatch"
+					toggle="true" toggleLoop="false" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part6" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part6 time=1.5 sound=sfxDoorOpen" />
 		</location>
-		<location name="part4" startup="false" x="6591.6" y="569.2" w="795" h="495"
-			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part4" x="6591.6" y="569.2" w="795" h="495" soundThemeEnter="sndThemeHall"
+			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part3" relocaterDestTime="1" />
+			 onTap="relocate part3 time=1" />
 			<glyph name="glyphPicture" x="360.4" y="333.7" w="120" h="120" glyph="glyphPicture"
-				revealActor="glyphSafe" revealDeltaY="-50" revealTime="1">
+			 onTap="reveal glyphSafe reversible=true time=1"
+				revealDeltaY="-50">
 				<glyph name="glyphSafe" x="6.4" y="22.5" w="120" h="120" glyph="glyphSafe"
-					revealActor="glyphGun" revealTime="0.5" revealTrigger="glyphCombination">
-					<item name="glyphGun" x="124.9" y="59.5" w="120" h="120" glyph="glyphGun"
+				 revealActor="glyphGun" revealTime="0.5"
+					revealTrigger="glyphCombination" revealed="false">
+					<glyph name="glyphGun" x="124.9" y="59.5" w="120" h="120" visible="false"
+						draggable="true" glyph="glyphGun"
 						toggle="true" toggleTrigger="glyphBullet" />
 				</glyph>
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part5" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part5 time=1.5 sound=sfxDoorOpen" />
 		</location>
-		<location name="part3" startup="false" x="7431.6" y="549.2" w="795" h="495"
-			colorBackground="0x003300" sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part3" x="7431.6" y="549.2" w="795" h="495" colorBackground="0x003300" sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part2" relocaterDestTime="1" />
+			 onTap="relocate part2 time=1" />
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part4" relocaterDestTime="1.5" soundRelocate="sfxDoorOpen" />
+			 onTap="relocate part4 time=1.5 sound=sfxDoorOpen" />
 			<glyph name="glyphBookshelf" x="372.5" y="472.5" w="120" h="120" glyph="glyphBookshelf"
-				note="glyphBook" revealActor="glyphBook" revealLoop="false" toggleReveal="true"
-				toggle="true" toggleLoop="false" toggleTrigger="glyphBook"
+			 note="glyphBook"
+				onTap="reveal glyphBook reversible=false" revealLoop="false" toggle="true"
+				toggleLoop="false" toggleReveal="true" toggleTrigger="glyphBook"
 				toggleTrigger1="glyphBookRevealed" toggleTriggerKeep="true" />
 			<glyph name="glyphMouse" x="333.6" y="163" w="120" h="120" glyph="glyphMouse"
-				moveDeltaX="-90" moveDeltaX1="10" moveDeltaX2="100" moveDeltaY="20" moveDeltaY1="25"
-				moveDeltaY2="-5" moveTime="0.3" soundMove="sfxMouse" />
+			 moveDeltaX="-90" moveDeltaX1="10" moveDeltaX2="100" moveDeltaY="20"
+				moveDeltaY1="25" moveDeltaY2="-5" moveTime="0.3"
+				soundMove="sfxMouse" />
 		</location>
-		<location name="part2" startup="false" x="8256.6" y="554.2" w="795" h="495"
-			colorBackground="0x330000" sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
+		<location name="part2" x="8256.6" y="554.2" w="795" h="495" colorBackground="0x330000"
+			sndThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphClock" x="232.5" y="187.5" w="120" h="120" glyph="glyphClock"
-				note="glyphWindup" note1="glyphClockRevealed" revealActor="glyphCorkscrew"
-				revealTime="1" revealTrigger="glyphWindup" soundReveal="sfxClock">
-				<item name="glyphCorkscrew" x="63.9" y="106.8" w="120" h="120"
-					glyph="glyphCorkscrew" />
+			 note="glyphWindup" note1="glyphClockRevealed"
+				revealActor="glyphCorkscrew" revealTime="1" revealTrigger="glyphWindup"
+				revealed="false" soundReveal="sfxClock">
+				<glyph name="glyphCorkscrew" x="63.9" y="106.8" w="120" h="120" visible="false"
+					draggable="true" glyph="glyphCorkscrew" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-				relocaterDest="part3" relocaterDestTime="1" soundRelocate="sfxDoorOpen" />
-			<item name="glyphUmbrella" x="442.5" y="187.5" w="120" h="120" glyph="glyphUmbrella"
-				toggle="true" />
+			 onTap="relocate part3 time=1 sound=sfxDoorOpen" />
+			<glyph name="glyphUmbrella" x="442.5" y="187.5" w="120" h="120" draggable="true"
+				glyph="glyphUmbrella" toggle="true" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-				relocaterDest="part1" relocaterDestTime="0.75" />
+			 onTap="relocate part1" />
 		</location>
 	</world>
+	<pod name="inventory" glyph="_podInventory" x="left" y="bottom" width="240" height="160" dragtarget="true" onPodOpen="play sfxInventoryOpen;" onPodClose="play sfxInventoryClose;" >
+		<glyph name="inventory00" x="5" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory01" x="50" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory02" x="95" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory03" x="140" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory04" x="5" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory05" x="50" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory06" x="95" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory07" x="140" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory08" x="5" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory09" x="50" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory10" x="95" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+		<glyph name="inventory11" x="140" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="accept all resize=true;" />
+	</pod>
+	<pod name="settings" glyph="_podSettings" x="right" y="top" width="200" height="200">
+		<glyph name="darkMode" x="5" y="5" w="32" h="32" glyph="_podDarkMode" onTap="mode dark;" />
+		<glyph name="lightMode" x="40" y="5" w="32" h="32" glyph="_podLightMode" onTap="mode light;" />
+	</pod>
 </game>

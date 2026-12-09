@@ -6,19 +6,20 @@
  * library.  ActorAnimation represents one in-flight movement, and
  * AnimationManager owns the collection of active animation records.
  *
- * Animation callbacks are observer-based: Actor remains owned by Location,
- * and ActorAnimation may reference an Actor only while it has valid external
+ * Animation callbacks are observer-based: Glyph remains owned by Location,
+ * and ActorAnimation may reference an Glyph only while it has valid external
  * lifetime.
  */
 
+#include "Glyph.hpp"
 #include "pch.hpp"
-#include "Actor.hpp"
 #include <tweeny/tweeny.h>
+
 #include <tweeny/detail/easing/by-name.h>
 
 struct ActorAnimation
 {
-	observer_ptr<Actor> pActor;
+	observer_ptr<Glyph> pActor;
 	f32Point startPos;
 	f32Point targetPos;
 	tweeny::easing::byNameEasing easing;
@@ -28,7 +29,7 @@ struct ActorAnimation
 
 	ActorAnimation() : easing(tweeny::easing::byName("linear")), duration(0), elapsed(0), isActive(false) {}
 
-	void start(observer_ptr<Actor> pAct, const f32Point& rTarget, f32 dur, const std::string& rEasing = "linear");
+	void start(observer_ptr<Glyph> pAct, const f32Point& rTarget, f32 dur, const std::string& rEasing = "linear");
 	void update(f32 deltaTime);
 	bool isRunning() const { return isActive; }
 };
@@ -39,7 +40,7 @@ public:
 	static AnimationManager& instance();
 
 	void update(f32 deltaTime);
-	void animate(observer_ptr<Actor> pActor, const f32Point& rTarget, f32 duration, const std::string& rEasing = "linear");
+	void animate(observer_ptr<Glyph> pActor, const f32Point& rTarget, f32 duration, const std::string& rEasing = "linear");
 	void clear();
 
 private:
@@ -55,7 +56,7 @@ inline AnimationManager& AnimationManager::instance()
 	return inst;
 }
 
-inline void ActorAnimation::start(observer_ptr<Actor> pAct, const f32Point& rTarget, f32 dur, const std::string& rEasing)
+inline void ActorAnimation::start(observer_ptr<Glyph> pAct, const f32Point& rTarget, f32 dur, const std::string& rEasing)
 {
 	pActor = pAct;
 	targetPos = rTarget;
@@ -105,10 +106,14 @@ inline void AnimationManager::update(f32 deltaTime)
 	_animations.erase(retVal, _animations.end());
 }
 
-inline void AnimationManager::animate(observer_ptr<Actor> pActor, const f32Point& rTarget, f32 duration, const std::string& rEasing)
+inline void AnimationManager::animate(observer_ptr<Glyph> pActor, const f32Point& rTarget, f32 duration, const std::string& rEasing)
 {
 	if (pActor)
 	{
+		auto retVal = std::remove_if(_animations.begin(), _animations.end(),
+		    [pActor](const ActorAnimation& rAnimation) { return rAnimation.pActor == pActor; });
+		_animations.erase(retVal, _animations.end());
+
 		ActorAnimation anim;
 		anim.start(pActor, rTarget, duration, rEasing);
 		_animations.push_back(anim);

@@ -43,73 +43,8 @@ namespace
 
 	void parseTapHandler(const std::string& rHandler, PropertyDictionary& rProps)
 	{
-		std::vector<std::string> revealTargets;
-		std::vector<std::string> syncTargets;
-
-		const auto& actions = splitActions(rHandler);
-		for (const auto& rAction : actions)
-		{
-			std::stringstream actionStream(rAction);
-			std::string command;
-			actionStream >> command;
-
-			if (command == "reveal")
-			{
-				std::string target;
-				actionStream >> target;
-				if (!target.empty())
-					revealTargets.push_back(target);
-			}
-			else if (command == "go")
-			{
-				std::string destination;
-				actionStream >> destination;
-				if (!destination.empty())
-					rProps.setOrg("relocaterDest", destination);
-			}
-			else if (command == "toggle")
-			{
-				rProps.setOrg("toggle", "true");
-			}
-			else if (command == "load")
-			{
-				std::string target;
-				actionStream >> target;
-				if (!target.empty())
-					rProps.setOrg("loadWorld", target);
-			}
-			else if (command == "reveal_sync")
-			{
-				std::string target;
-				actionStream >> target;
-				if (!target.empty())
-					syncTargets.push_back(target);
-			}
-		}
-
-		if (!revealTargets.empty())
-		{
-			std::string value;
-			for (uindex i = 0; i < revealTargets.size(); ++i)
-			{
-				if (i != 0)
-					value += ",";
-				value += revealTargets[i];
-			}
-			rProps.setOrg("revealActor", value);
-		}
-
-		if (!syncTargets.empty())
-		{
-			std::string value;
-			for (uindex i = 0; i < syncTargets.size(); ++i)
-			{
-				if (i != 0)
-					value += ",";
-				value += syncTargets[i];
-			}
-			rProps.setOrg("revealActorSync", value);
-		}
+		if (!rHandler.empty())
+			rProps.setOrg("onTap", rHandler);
 	}
 
 	void parseDropHandler(const std::string& rHandler, PropertyDictionary& rProps)
@@ -146,44 +81,38 @@ namespace
 			}
 		}
 	}
+} // namespace
 
-	void copyNodeAttributes(pugi::xml_node node, PropertyDictionary& rProps, const std::set<std::string>& rReserved)
+void copyNodeAttributes(pugi::xml_node node, PropertyDictionary& rProps, const std::set<std::string>& rReserved)
+{
+	for (const auto& attr : node.attributes())
 	{
-		for (const auto& attr : node.attributes())
-		{
-			std::string key = attr.name();
-			if (rReserved.find(key) == rReserved.end())
-				rProps.setOrg(key, attr.value());
-		}
+		std::string key = attr.name();
+		if (rReserved.find(key) == rReserved.end())
+			rProps.setOrg(key, attr.value());
 	}
+}
 
-	void parseEntityRecursive(
-	    pugi::xml_node node,
-	    observer_ptr<Location> pLocation,
-	    observer_ptr<Actor> pParent,
-	    const std::string& rContainerName)
+void parseEntityRecursive(
+    pugi::xml_node node,
+    observer_ptr<Location> pLocation,
+    observer_ptr<Glyph> pParent,
+    const std::string& rContainerName)
+{
+	const std::string nodeName = node.name();
+	bool isEntityType = nodeName == "glyph" || nodeName == "entity";
+	std::string name = node.attribute("name").as_string();
+	if (isEntityType && pLocation && !name.empty())
 	{
-		const std::string nodeType = node.name();
-		bool isEntityType = nodeType == "item" || nodeType == "glyph" || nodeType == "entity";
-		std::string name = node.attribute("name").as_string();
-		if (isEntityType && pLocation && !name.empty())
-		{
 
 		f32 relX = node.attribute("x").as_float(0.0f);
 		f32 relY = node.attribute("y").as_float(0.0f);
 		f32 width = node.attribute("w").as_float(node.attribute("width").as_float(48.0f));
 		f32 height = node.attribute("h").as_float(node.attribute("height").as_float(48.0f));
 
-		auto pActor = std::make_unique<Actor>(name, pLocation, f32Point(relX, relY), f32Size(width, height));
+		auto pActor = std::make_unique<Glyph>(name, pLocation, f32Point(relX, relY), f32Size(width, height));
 		pActor->props.setOrg("container", rContainerName);
 		pActor->props.setOrg("location", pLocation->getName());
-		pActor->props.setOrg("nodeType", nodeType);
-
-		if (nodeType == "item")
-		{
-			pActor->props.setOrg("item", "true");
-			pActor->props.setOrg("draggable", "true");
-		}
 
 		if (node.attribute("visible"))
 			pActor->setHidden(!node.attribute("visible").as_bool(true));
@@ -193,14 +122,14 @@ namespace
 		if (node.attribute("glyph"))
 			pActor->props.setOrg("glyph", stripGlyphExtension(node.attribute("glyph").as_string()));
 
-		copyNodeAttributes(node, pActor->props, { "name", "x", "y", "w", "h", "width", "height", "hidden", "visible", "glyph", "onTap", "onDrop" });
+		copyNodeAttributes(node, pActor->props, { "name", "x", "y", "w", "h", "width", "height", "hidden", "visible", "glyph", "location", "onTap", "onDrop" });
 
 		if (node.attribute("onTap"))
 			parseTapHandler(node.attribute("onTap").as_string(), pActor->props);
 		if (node.attribute("onDrop"))
 			parseDropHandler(node.attribute("onDrop").as_string(), pActor->props);
 
-		observer_ptr<Actor> pActorRaw = pActor.get();
+		observer_ptr<Glyph> pActorRaw = pActor.get();
 		if (pParent)
 			pParent->addChild(std::move(pActor));
 		else
@@ -208,47 +137,47 @@ namespace
 
 		for (auto child : node.children())
 			parseEntityRecursive(child, pLocation, pActorRaw, name);
-		}
 	}
+}
 
-	f32Rectangle deriveBoundsFromActors(const Location& rLocation, const f32Point& rLocationOrigin)
+f32Rectangle deriveBoundsFromActors(const Location& rLocation, const f32Point& rLocationOrigin)
+{
+	bool hasActor = false;
+	f32Rectangle bounds;
+	for (observer_ptr<Glyph> pActor : rLocation.getAllActors())
 	{
-		bool hasActor = false;
-		f32Rectangle bounds;
-		for (observer_ptr<Actor> pActor : rLocation.getAllActors())
+		if (pActor)
 		{
-			if (pActor)
+			f32Rectangle actorBounds = pActor->getBounds();
+			if (!hasActor)
 			{
-				f32Rectangle actorBounds = pActor->getBounds();
-				if (!hasActor)
-				{
-					bounds = actorBounds;
-					hasActor = true;
-				}
-				else
-					bounds = bounds.Union(actorBounds);
+				bounds = actorBounds;
+				hasActor = true;
 			}
+			else
+				bounds = bounds.Union(actorBounds);
 		}
-
-		if (!hasActor)
-			bounds = f32Rectangle(rLocationOrigin.x - 400.0f, rLocationOrigin.y - 300.0f, 800.0f, 600.0f);
-		else
-		{
-			f32 padding = 120.0f;
-			bounds.x -= padding;
-			bounds.y -= padding;
-			bounds.w += padding * 2.0f;
-			bounds.h += padding * 2.0f;
-		}
-
-		return bounds;
 	}
 
-	void parseLocationNode(World& rWorld, pugi::xml_node locationNode)
+	if (!hasActor)
+		bounds = f32Rectangle(rLocationOrigin.x - 400.0f, rLocationOrigin.y - 300.0f, 800.0f, 600.0f);
+	else
 	{
-		const std::string name = locationNode.attribute("name").as_string();
-		if (!name.empty())
-		{
+		f32 padding = 120.0f;
+		bounds.x -= padding;
+		bounds.y -= padding;
+		bounds.w += padding * 2.0f;
+		bounds.h += padding * 2.0f;
+	}
+
+	return bounds;
+}
+
+void parseLocationNode(World& rWorld, pugi::xml_node locationNode)
+{
+	const std::string name = locationNode.attribute("name").as_string();
+	if (!name.empty())
+	{
 
 		auto pLocation = std::make_unique<Location>(name, &rWorld);
 
@@ -261,8 +190,6 @@ namespace
 
 		pLocation->props.setOrg("x", std::to_string(locationX));
 		pLocation->props.setOrg("y", std::to_string(locationY));
-		if (locationNode.attribute("startup").as_bool(false) && rWorld.props.get("currentLocation").empty())
-			rWorld.props.setOrg("currentLocation", pLocation->getId());
 
 		const f32Point locationOrigin(locationX, locationY);
 		for (auto child : locationNode.children())
@@ -274,9 +201,138 @@ namespace
 			pLocation->setBounds(deriveBoundsFromActors(*pLocation, locationOrigin));
 
 		rWorld.addLocation(std::move(pLocation));
+	}
+}
+
+std::string toLower(std::string value)
+{
+	for (char& rChar : value)
+		rChar = (char)std::tolower((unsigned char)rChar);
+	return value;
+}
+
+observer_ptr<Pod> findPodByName(World& rWorld, const std::string& rPodName)
+{
+	observer_ptr<Pod> retVal = nullptr;
+	std::string podName = toLower(rPodName);
+	std::vector<Pod>& rPods = rWorld.getPods();
+	for (uindex i = 0; (i < rPods.size()) && !retVal; ++i)
+	{
+		std::string existingName = toLower(rPods[i].name);
+		if (!existingName.empty() && existingName == podName)
+			retVal = &rPods[i];
+	}
+	return retVal;
+}
+
+PodCorner resolvePodCorner(PodCorner fallback, const std::string& rX, const std::string& rY)
+{
+	PodCorner retVal = fallback;
+	std::string x = toLower(rX);
+	std::string y = toLower(rY);
+
+	bool xLeft = x == "left";
+	bool xRight = x == "right";
+	bool yTop = y == "top";
+	bool yBottom = y == "bottom";
+
+	if (xLeft || xRight || yTop || yBottom)
+	{
+		bool useLeft = xLeft || (!xRight && (fallback == PodCorner::TopLeft || fallback == PodCorner::BottomLeft));
+		bool useTop = yTop || (!yBottom && (fallback == PodCorner::TopLeft || fallback == PodCorner::TopRight));
+
+		if (useLeft && useTop)
+			retVal = PodCorner::TopLeft;
+		else if (!useLeft && useTop)
+			retVal = PodCorner::TopRight;
+		else if (useLeft && !useTop)
+			retVal = PodCorner::BottomLeft;
+		else
+			retVal = PodCorner::BottomRight;
+	}
+
+	return retVal;
+}
+
+void parsePodNode(World& rWorld, pugi::xml_node podNode)
+{
+	std::string podName = podNode.attribute("name").as_string();
+	observer_ptr<Pod> pPod = findPodByName(rWorld, podName);
+	if (!pPod)
+	{
+		std::string glyphName = stripGlyphExtension(podNode.attribute("glyph").as_string());
+		f32 width = podNode.attribute("width").as_float(220.0f);
+		f32 height = podNode.attribute("height").as_float(120.0f);
+		rWorld.getPods().emplace_back(PodCorner::TopRight, width, height, glyphName.empty() ? "_podInventory" : glyphName, "cubicOut");
+		pPod = &rWorld.getPods().back();
+	}
+
+	pPod->definedInMap = true;
+	if (!podName.empty())
+		pPod->name = podName;
+	else if (pPod->name.empty())
+		pPod->name = "pod";
+	if (podNode.attribute("glyph"))
+		pPod->glyphName = stripGlyphExtension(podNode.attribute("glyph").as_string());
+
+	f32 width = podNode.attribute("width").as_float(pPod->expandedWidth);
+	f32 height = podNode.attribute("height").as_float(pPod->expandedHeight);
+	pPod->expandedWidth = width;
+	pPod->expandedHeight = height;
+	pPod->corner = resolvePodCorner(pPod->corner, podNode.attribute("x").as_string(), podNode.attribute("y").as_string());
+	pPod->props = PropertyDictionary();
+	copyNodeAttributes(podNode, pPod->props, {});
+
+	pPod->slots.clear();
+	for (auto slotNode : podNode.children())
+	{
+		std::string nodeName = slotNode.name();
+		if (nodeName == "glyph" || nodeName == "entity")
+		{
+			Pod::Slot slot;
+			slot.name = slotNode.attribute("name").as_string();
+			slot.glyphName = stripGlyphExtension(slotNode.attribute("glyph").as_string());
+			slot.bounds.x = slotNode.attribute("x").as_float(0.0f);
+			slot.bounds.y = slotNode.attribute("y").as_float(0.0f);
+			slot.bounds.w = slotNode.attribute("w").as_float(slotNode.attribute("width").as_float(44.0f));
+			slot.bounds.h = slotNode.attribute("h").as_float(slotNode.attribute("height").as_float(44.0f));
+			copyNodeAttributes(slotNode, slot.props, {});
+			pPod->slots.push_back(std::move(slot));
 		}
 	}
-} // namespace
+
+	std::sort(pPod->slots.begin(), pPod->slots.end(), [](const Pod::Slot& rA, const Pod::Slot& rB) {
+		if (std::abs(rA.bounds.y - rB.bounds.y) > 0.01f)
+			return rA.bounds.y < rB.bounds.y;
+		if (std::abs(rA.bounds.x - rB.bounds.x) > 0.01f)
+			return rA.bounds.x < rB.bounds.x;
+		return rA.name < rB.name;
+	});
+
+	if (!pPod->slots.empty())
+	{
+		std::vector<f32> uniqueX;
+		std::vector<f32> uniqueY;
+		for (const Pod::Slot& rSlot : pPod->slots)
+		{
+			bool xFound = false;
+			bool yFound = false;
+			for (f32 x : uniqueX)
+				if (std::abs(rSlot.bounds.x - x) <= 0.01f)
+					xFound = true;
+			for (f32 y : uniqueY)
+				if (std::abs(rSlot.bounds.y - y) <= 0.01f)
+					yFound = true;
+			if (!xFound)
+				uniqueX.push_back(rSlot.bounds.x);
+			if (!yFound)
+				uniqueY.push_back(rSlot.bounds.y);
+		}
+		pPod->inventoryCols = std::max(1, (i32)uniqueX.size());
+		pPod->inventoryRows = std::max(1, (i32)uniqueY.size());
+		pPod->pInventoryItems = &rWorld.inventoryItems;
+	}
+}
 
 bool IqXmlLoader::loadWorld(World& rWorld, const std::string& rXmlPath)
 {
@@ -306,6 +362,8 @@ bool IqXmlLoader::loadWorld(World& rWorld, const std::string& rXmlPath)
 					std::string nodeName = locationNode.name();
 					if (nodeName == "location" || nodeName == "room")
 						parseLocationNode(rWorld, locationNode);
+					else if (nodeName == "pod")
+						parsePodNode(rWorld, locationNode);
 				}
 			}
 			else
@@ -313,6 +371,9 @@ bool IqXmlLoader::loadWorld(World& rWorld, const std::string& rXmlPath)
 				for (auto roomNode : gameNode.children("room"))
 					parseLocationNode(rWorld, roomNode);
 			}
+
+			for (auto podNode : gameNode.children("pod"))
+				parsePodNode(rWorld, podNode);
 
 			retVal = !rWorld.getLocations().empty();
 			if (!retVal)
@@ -332,10 +393,9 @@ namespace
 		return ss.str();
 	}
 
-	void writeActorRecursive(pugi::xml_node& rParentNode, const Actor& rActor)
+	void writeActorRecursive(pugi::xml_node& rParentNode, const Glyph& rActor)
 	{
-		const char* tag = rActor.props.getBool("item") ? "item" : "glyph";
-		pugi::xml_node node = rParentNode.append_child(tag);
+		pugi::xml_node node = rParentNode.append_child("glyph");
 		node.append_attribute("name") = rActor.getName().c_str();
 		if (rActor.getId() != rActor.getName())
 			node.append_attribute("id") = rActor.getId().c_str();
@@ -352,8 +412,8 @@ namespace
 		for (const std::string& rKey : rActor.props.allKeys())
 		{
 			if (rKey != "name" && rKey != "id" && rKey != "x" && rKey != "y" &&
-				rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height" &&
-				rKey != "container" && rKey != "item" && rKey != "visible" && rKey != "hidden")
+			    rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height" &&
+			    rKey != "container" && rKey != "location" && rKey != "visible" && rKey != "hidden")
 			{
 				node.append_attribute(rKey.c_str()) = rActor.props.get(rKey).c_str();
 			}
@@ -365,61 +425,133 @@ namespace
 				writeActorRecursive(node, *pChild);
 		}
 	}
+
+	std::pair<const char*, const char*> podCornerToXY(PodCorner corner)
+	{
+		std::pair<const char*, const char*> retVal = { "left", "top" };
+		switch (corner)
+		{
+			case PodCorner::TopLeft:
+				retVal = { "left", "top" };
+				endcase;
+			case PodCorner::TopRight:
+				retVal = { "right", "top" };
+				endcase;
+			case PodCorner::BottomLeft:
+				retVal = { "left", "bottom" };
+				endcase;
+			case PodCorner::BottomRight:
+				retVal = { "right", "bottom" };
+				endcase;
+		}
+		return retVal;
+	}
+
+	void writePodNode(pugi::xml_node& rGameNode, const Pod& rPod)
+	{
+		if (rPod.definedInMap)
+		{
+			pugi::xml_node podNode = rGameNode.append_child("pod");
+			std::string podName = rPod.name.empty() ? "pod" : rPod.name;
+			podNode.append_attribute("name") = podName.c_str();
+			podNode.append_attribute("glyph") = rPod.glyphName.c_str();
+			podNode.append_attribute("width") = formatFloat(rPod.expandedWidth).c_str();
+			podNode.append_attribute("height") = formatFloat(rPod.expandedHeight).c_str();
+			auto [xAnchor, yAnchor] = podCornerToXY(rPod.corner);
+			podNode.append_attribute("x") = xAnchor;
+			podNode.append_attribute("y") = yAnchor;
+
+			for (const std::string& rKey : rPod.props.allKeys())
+			{
+				if (rKey != "name" && rKey != "glyph" && rKey != "width" && rKey != "height" && rKey != "x" && rKey != "y")
+					podNode.append_attribute(rKey.c_str()) = rPod.props.get(rKey).c_str();
+			}
+
+			for (const Pod::Slot& rSlot : rPod.slots)
+			{
+				pugi::xml_node slotNode = podNode.append_child("glyph");
+				if (!rSlot.name.empty())
+					slotNode.append_attribute("name") = rSlot.name.c_str();
+				slotNode.append_attribute("x") = formatFloat(rSlot.bounds.x).c_str();
+				slotNode.append_attribute("y") = formatFloat(rSlot.bounds.y).c_str();
+				slotNode.append_attribute("w") = formatFloat(rSlot.bounds.w).c_str();
+				slotNode.append_attribute("h") = formatFloat(rSlot.bounds.h).c_str();
+				if (!rSlot.glyphName.empty())
+					slotNode.append_attribute("glyph") = rSlot.glyphName.c_str();
+
+				for (const std::string& rKey : rSlot.props.allKeys())
+				{
+					if (rKey != "name" && rKey != "x" && rKey != "y" && rKey != "w" && rKey != "h" &&
+					    rKey != "width" && rKey != "height" && rKey != "glyph")
+					{
+						slotNode.append_attribute(rKey.c_str()) = rSlot.props.get(rKey).c_str();
+					}
+				}
+			}
+		}
+	}
+
+	void buildWorldDocument(const World& rWorld, pugi::xml_document& rDoc)
+	{
+		pugi::xml_node decl = rDoc.append_child(pugi::node_declaration);
+		decl.append_attribute("version") = "1.0";
+		decl.append_attribute("encoding") = "UTF-8";
+
+		pugi::xml_node gameNode = rDoc.append_child("game");
+		for (const std::string& rKey : rWorld.props.allKeys())
+		{
+			if (rKey == "name" || rKey == "version")
+				gameNode.append_attribute(rKey.c_str()) = rWorld.props.get(rKey).c_str();
+		}
+
+		pugi::xml_node worldNode = gameNode.append_child("world");
+		for (const std::string& rKey : rWorld.props.allKeys())
+		{
+			if (rKey != "name" && rKey != "version")
+				worldNode.append_attribute(rKey.c_str()) = rWorld.props.get(rKey).c_str();
+		}
+
+		for (const auto& pLoc : rWorld.getLocations())
+		{
+			if (pLoc)
+			{
+				pugi::xml_node locNode = worldNode.append_child("location");
+				locNode.append_attribute("name") = pLoc->getName().c_str();
+				if (pLoc->getId() != pLoc->getName())
+					locNode.append_attribute("id") = pLoc->getId().c_str();
+
+				f32Rectangle bounds = pLoc->getBounds();
+				locNode.append_attribute("x") = formatFloat(bounds.x).c_str();
+				locNode.append_attribute("y") = formatFloat(bounds.y).c_str();
+				locNode.append_attribute("w") = formatFloat(bounds.w).c_str();
+				locNode.append_attribute("h") = formatFloat(bounds.h).c_str();
+
+				for (const std::string& rKey : pLoc->props.allKeys())
+				{
+					if (rKey != "name" && rKey != "id" && rKey != "x" && rKey != "y" &&
+					    rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height")
+					{
+						locNode.append_attribute(rKey.c_str()) = pLoc->props.get(rKey).c_str();
+					}
+				}
+
+				for (const auto& pActor : pLoc->getActors())
+				{
+					if (pActor)
+						writeActorRecursive(locNode, *pActor);
+				}
+			}
+		}
+
+		for (const Pod& rPod : rWorld.getPods())
+			writePodNode(gameNode, rPod);
+	}
 } // namespace
 
 bool IqXmlLoader::saveWorld(const World& rWorld, const std::string& rXmlPath)
 {
 	pugi::xml_document doc;
-	pugi::xml_node decl = doc.append_child(pugi::node_declaration);
-	decl.append_attribute("version") = "1.0";
-	decl.append_attribute("encoding") = "UTF-8";
-
-	pugi::xml_node gameNode = doc.append_child("game");
-	for (const std::string& rKey : rWorld.props.allKeys())
-	{
-		if (rKey == "name" || rKey == "version")
-			gameNode.append_attribute(rKey.c_str()) = rWorld.props.get(rKey).c_str();
-	}
-
-	pugi::xml_node worldNode = gameNode.append_child("world");
-	for (const std::string& rKey : rWorld.props.allKeys())
-	{
-		if (rKey != "name" && rKey != "version")
-			worldNode.append_attribute(rKey.c_str()) = rWorld.props.get(rKey).c_str();
-	}
-
-	for (const auto& pLoc : rWorld.getLocations())
-	{
-		if (pLoc)
-		{
-
-		pugi::xml_node locNode = worldNode.append_child("location");
-		locNode.append_attribute("name") = pLoc->getName().c_str();
-		if (pLoc->getId() != pLoc->getName())
-			locNode.append_attribute("id") = pLoc->getId().c_str();
-
-		f32Rectangle bounds = pLoc->getBounds();
-		locNode.append_attribute("x") = formatFloat(bounds.x).c_str();
-		locNode.append_attribute("y") = formatFloat(bounds.y).c_str();
-		locNode.append_attribute("w") = formatFloat(bounds.w).c_str();
-		locNode.append_attribute("h") = formatFloat(bounds.h).c_str();
-
-		for (const std::string& rKey : pLoc->props.allKeys())
-		{
-			if (rKey != "name" && rKey != "id" && rKey != "x" && rKey != "y" &&
-				rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height")
-			{
-				locNode.append_attribute(rKey.c_str()) = pLoc->props.get(rKey).c_str();
-			}
-		}
-
-		for (const auto& pActor : pLoc->getActors())
-		{
-			if (pActor)
-				writeActorRecursive(locNode, *pActor);
-		}
-		}
-	}
+	buildWorldDocument(rWorld, doc);
 
 	bool saved = doc.save_file(rXmlPath.c_str(), "\t", pugi::format_default, pugi::encoding_utf8);
 	if (saved)
@@ -427,4 +559,15 @@ bool IqXmlLoader::saveWorld(const World& rWorld, const std::string& rXmlPath)
 	else
 		std::cerr << "[IqXmlLoader] Failed to save world to " << rXmlPath << std::endl;
 	return saved;
+}
+
+bool IqXmlLoader::saveWorldToString(const World& rWorld, std::string& rOutXml)
+{
+	pugi::xml_document doc;
+	buildWorldDocument(rWorld, doc);
+
+	std::ostringstream xmlStream;
+	doc.save(xmlStream, "\t", pugi::format_default, pugi::encoding_utf8);
+	rOutXml = xmlStream.str();
+	return !rOutXml.empty();
 }

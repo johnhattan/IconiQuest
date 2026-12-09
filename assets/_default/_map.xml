@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <game name="IconiQuest Default" version="1.0">
-	<world>
-		<location name="start" startup="true" x="0" y="0" w="800" h="600" colorBackground="#1A1A24">
+	<world currentLocation="start" moveSpeed="200">
+	<location name="start" x="0" y="0" w="800" h="600" colorBackground="#1A1A24">
 			<glyph
 				name="mansion_button"
 				x="220" y="240"

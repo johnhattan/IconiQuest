@@ -49,14 +49,14 @@ Rules:
 **Include order** (enforced):
 1. `#include "pch.hpp"` — always first, provides all STL, type aliases, geometry
 2. Third-party headers (`<SDL3/SDL.h>`, `<pugixml.hpp>`, etc.) — only if not in pch.hpp
-3. Project headers (`#include "Actor.hpp"`, etc.) — last
+3. Project headers (`#include "Glyph.hpp"`, etc.) — last
 
 ### Ownership and data flow
 - `World` owns `locations` (`std::vector<std::unique_ptr<Location>>`), `currentLocation`, `selectedLocation`, `selectedActor`, `worldOverview` state, camera, pods, and inventory state.
-- `Location` owns root-level `actors` (`std::vector<std::unique_ptr<Actor>>`), location bounds/origin, and location-local properties. **Always use "Location" terminology; never introduce "Room" or "RoomNode" names.**
-- `Actor` owns its child `Actor`s (`children`) in a recursive tree, `pParent` (`observer_ptr<Actor>`), local `props`, and `bounds`.
-  - `Actor::getPos()` / `setPos()` operate in **local coordinates** relative to `pParent` (or relative to `pLocation->getOrigin()` when `pParent == nullptr`).
-  - `Actor::getWorldPos()` / `setWorldPos()` walk the parent chain to compute or assign world-space coordinates.
+- `Location` owns root-level `Glyph`s (`std::vector<std::unique_ptr<Glyph>>`), location bounds/origin, and location-local properties. **Always use "Location" terminology; never introduce "Room" or "RoomNode" names.**
+- `Glyph` owns its child `Glyph`s (`children`) in a recursive tree, `pParent` (`observer_ptr<Glyph>`), local `props`, and `bounds`.
+  - `Glyph::getPos()` / `setPos()` operate in **local coordinates** relative to `pParent` (or relative to `pLocation->getOrigin()` when `pParent == nullptr`).
+  - `Glyph::getWorldPos()` / `setWorldPos()` walk the parent chain to compute or assign world-space coordinates.
   - `Location::getAllActors()` returns a pre-order traversal of all actors in the location (parents before children).
   - `Location::reparentActor()` moves an actor to a new parent (or `nullptr` for location root) while preserving its world position.
 - Keep ownership clear and avoid deleting objects from outside their owner; prefer RAII and scoped lifetime management.
@@ -65,7 +65,7 @@ Rules:
 - `IqXmlLoader` (`src/IqXmlLoader.hpp/.cpp`) loads `<game><world><location><item|glyph|entity>` hierarchies from `assets/<game>/_map.xml`.
 - `IqXmlLoader::saveWorld()` serializes the in-memory `<game><world><location><item|glyph>` hierarchy to UTF-8 XML via `pugixml`.
 - Visibility uses `visible="false"` (default `visible="true"`), and `World::props["currentLocation"]` tracks the active/starting location.
-- `Location` and `Actor` have an immutable `id` (initialized from `name` if omitted) and a mutable display `name`; lookups (`findLocation`, `findActor`) match `id` or `name`.
+- `Location` and `Glyph` have an immutable `id` (initialized from `name` if omitted) and a mutable display `name`; lookups (`findLocation`, `findGlyph`) match `id` or `name`.
 - `CommandRegistry` (`src/Commands.hpp/.cpp`) maps string command names (`go`, `load`, `reveal`, `reveal_sync`, `toggle`, and game-specific commands) to C++ handlers.
 - Resolve assets from project-root `assets/<game>` before falling back to legacy backup locations, without assuming the working directory is the repo root.
 
@@ -103,15 +103,15 @@ Rules:
 
 **Example (C++20 struct with value semantics)**:
 ```cpp
-struct Actor
+struct Glyph
 {
 	Point<f32> position;
 	observer_ptr<Location> location;
 
-	Actor() = default;
-	Actor(const Point<f32>& pos, Location* loc) : position(pos), location(loc) {}
+	Glyph() = default;
+	Glyph(const Point<f32>& pos, Location* loc) : position(pos), location(loc) {}
 
-	auto operator<=>(const Actor&) const = default;
+	auto operator<=>(const Glyph&) const = default;
 };
 ```
 

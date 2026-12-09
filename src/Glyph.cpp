@@ -1,15 +1,16 @@
-#include "Actor.hpp"
-#include "Commands.hpp"
+#include "Glyph.hpp"
 #include "Animation.hpp"
 #include "AudioEngine.hpp"
-#include "GlyphCache.hpp"
+#include "Commands.hpp"
+#include "FontAwesomeIcons.hpp"
 #include "Location.hpp"
 #include "World.hpp"
 #include "pch.hpp"
+#include <SDL3_ttf/SDL_ttf.h>
 
-Actor::Actor(const std::string& rName, observer_ptr<Location> pLocation, const f32Point& rPos, const f32Size& rSize) :
-	id(rName),
-	name(rName),
+Glyph::Glyph(const std::string& rName, observer_ptr<Location> pLocation, const f32Point& rPos, const f32Size& rSize) :
+    id(rName),
+    name(rName),
     pLocation(pLocation),
     bounds(rPos, rSize)
 {
@@ -25,7 +26,7 @@ Actor::Actor(const std::string& rName, observer_ptr<Location> pLocation, const f
 	}
 }
 
-void Actor::setLocation(observer_ptr<Location> pLoc)
+void Glyph::setLocation(observer_ptr<Location> pLoc)
 {
 	pLocation = pLoc;
 	for (const auto& pChild : children)
@@ -35,7 +36,7 @@ void Actor::setLocation(observer_ptr<Location> pLoc)
 	}
 }
 
-void Actor::addChild(std::unique_ptr<Actor> pChild)
+void Glyph::addChild(std::unique_ptr<Glyph> pChild)
 {
 	if (pChild)
 	{
@@ -46,13 +47,13 @@ void Actor::addChild(std::unique_ptr<Actor> pChild)
 	}
 }
 
-std::unique_ptr<Actor> Actor::removeChild(observer_ptr<Actor> pTarget)
+std::unique_ptr<Glyph> Glyph::removeChild(observer_ptr<Glyph> pTarget)
 {
-	std::unique_ptr<Actor> taken;
+	std::unique_ptr<Glyph> taken;
 	if (pTarget)
 	{
 		auto it = std::find_if(children.begin(), children.end(),
-		    [pTarget](const std::unique_ptr<Actor>& pChild) { return pChild.get() == pTarget.get(); });
+		    [pTarget](const std::unique_ptr<Glyph>& pChild) { return pChild.get() == pTarget.get(); });
 		if (it != children.end())
 		{
 			taken = std::move(*it);
@@ -66,8 +67,6 @@ std::unique_ptr<Actor> Actor::removeChild(observer_ptr<Actor> pTarget)
 				if (pChild)
 				{
 					taken = pChild->removeChild(pTarget);
-					if (taken)
-						break;
 				}
 			}
 		}
@@ -75,57 +74,58 @@ std::unique_ptr<Actor> Actor::removeChild(observer_ptr<Actor> pTarget)
 	return taken;
 }
 
-observer_ptr<Actor> Actor::findChild(const std::string& rName) const
+observer_ptr<Glyph> Glyph::findChild(const std::string& rName) const
 {
-	observer_ptr<Actor> retVal;
+	observer_ptr<Glyph> retVal;
 	if (!rName.empty())
 	{
-		for (const auto& pChild : children)
+		for (usize i = 0; i < children.size() && !retVal; ++i)
 		{
+			const auto& pChild = children[i];
 			if (pChild)
 			{
 				if (pChild->getName() == rName)
 				{
 					retVal = pChild.get();
-					break;
 				}
-				retVal = pChild->findChild(rName);
-				if (retVal)
-					break;
+				else
+				{
+					retVal = pChild->findChild(rName);
+				}
 			}
 		}
 	}
 	return retVal;
 }
 
-bool Actor::isDescendantOf(observer_ptr<Actor> pAncestor) const
+bool Glyph::isDescendantOf(observer_ptr<Glyph> pAncestor) const
 {
 	bool retVal = false;
-	observer_ptr<Actor> curr = pParent;
-	while (curr)
+	observer_ptr<Glyph> curr = pParent;
+	while (curr && !retVal)
 	{
 		if (curr.get() == pAncestor.get())
 		{
 			retVal = true;
-			break;
 		}
-		curr = curr->getParent();
+		if (!retVal)
+			curr = curr->getParent();
 	}
 	return retVal;
 }
 
-f32Point Actor::getPos() const
+f32Point Glyph::getPos() const
 {
 	return { props.getFloat("x", bounds.x), props.getFloat("y", bounds.y) };
 }
 
-void Actor::setPos(const f32Point& rPos)
+void Glyph::setPos(const f32Point& rPos)
 {
 	props.setFloat("x", rPos.x);
 	props.setFloat("y", rPos.y);
 }
 
-f32Point Actor::getWorldPos() const
+f32Point Glyph::getWorldPos() const
 {
 	f32Point parentWorld(0.0f, 0.0f);
 	if (pParent)
@@ -135,7 +135,7 @@ f32Point Actor::getWorldPos() const
 	return parentWorld + getPos();
 }
 
-void Actor::setWorldPos(const f32Point& rWorldPos)
+void Glyph::setWorldPos(const f32Point& rWorldPos)
 {
 	f32Point parentWorld(0.0f, 0.0f);
 	if (pParent)
@@ -145,22 +145,22 @@ void Actor::setWorldPos(const f32Point& rWorldPos)
 	setPos(rWorldPos - parentWorld);
 }
 
-void Actor::animateTo(const f32Point& rTarget, f32 duration, const std::string& rEasing)
+void Glyph::animateTo(const f32Point& rTarget, f32 duration, const std::string& rEasing)
 {
-	AnimationManager::instance().animate(observer_ptr<Actor>(this), rTarget, duration, rEasing);
+	AnimationManager::instance().animate(observer_ptr<Glyph>(this), rTarget, duration, rEasing);
 }
 
-f32 Actor::getWidth() const
+f32 Glyph::getWidth() const
 {
 	return std::max(1.0f, props.getFloat("width", bounds.w));
 }
 
-f32 Actor::getHeight() const
+f32 Glyph::getHeight() const
 {
 	return std::max(1.0f, props.getFloat("height", bounds.h));
 }
 
-void Actor::setSize(f32 w, f32 h)
+void Glyph::setSize(f32 w, f32 h)
 {
 	f32 clampedW = std::max(1.0f, w);
 	f32 clampedH = std::max(1.0f, h);
@@ -170,7 +170,7 @@ void Actor::setSize(f32 w, f32 h)
 	props.setFloat("height", clampedH);
 }
 
-f32Rectangle Actor::getBounds() const
+f32Rectangle Glyph::getBounds() const
 {
 	f32Point p = getWorldPos();
 	f32 w = getWidth();
@@ -178,7 +178,7 @@ f32Rectangle Actor::getBounds() const
 	return { p.x - w * 0.5f, p.y - h * 0.5f, w, h };
 }
 
-bool Actor::isHidden() const
+bool Glyph::isHidden() const
 {
 	bool retVal = false;
 	if (props.has("hiddenUnlessActor"))
@@ -190,22 +190,22 @@ bool Actor::isHidden() const
 	return retVal || !props.getBool("visible", true);
 }
 
-void Actor::setHidden(bool hidden)
+void Glyph::setHidden(bool hidden)
 {
 	props.setBool("visible", !hidden);
 }
 
-bool Actor::isDraggable() const
+bool Glyph::isDraggable() const
 {
-	return props.getBool("item", false) || props.getBool("draggable", false);
+	return props.getBool("draggable", false);
 }
 
-bool Actor::isDrawBackground() const
+bool Glyph::isDrawBackground() const
 {
 	return props.getBool("drawBackground", true);
 }
 
-std::string Actor::getActiveGlyph() const
+std::string Glyph::getActiveGlyph() const
 {
 	std::string retVal = props.has("glyph") ? props.get("glyph") : name;
 
@@ -239,17 +239,17 @@ static bool iequals(const std::string& a, const std::string& b)
 	return retVal;
 }
 
-std::vector<std::string> Actor::getRevealActors() const
+std::vector<std::string> Glyph::getRevealActors() const
 {
 	return props.getList("revealActor");
 }
 
-std::vector<std::string> Actor::getRevealActorsSync() const
+std::vector<std::string> Glyph::getRevealActorsSync() const
 {
 	return props.getList("revealActorSync");
 }
 
-std::vector<std::string> Actor::getAllRevealTargets() const
+std::vector<std::string> Glyph::getAllRevealTargets() const
 {
 	std::vector<std::string> all = getRevealActors();
 	std::vector<std::string> sync = getRevealActorsSync();
@@ -257,27 +257,27 @@ std::vector<std::string> Actor::getAllRevealTargets() const
 	return all;
 }
 
-bool Actor::isRevealer() const
+bool Glyph::isRevealer() const
 {
 	return !getAllRevealTargets().empty();
 }
 
-f32 Actor::getRotation() const
+f32 Glyph::getRotation() const
 {
 	return props.getFloat("glyphRotation", 0.0f);
 }
 
-bool Actor::isFlipHoriz() const
+bool Glyph::isFlipHoriz() const
 {
 	return props.getBool("glyphFlipHoriz", false);
 }
 
-bool Actor::isFlipVert() const
+bool Glyph::isFlipVert() const
 {
 	return props.getBool("glyphFlipVert", false);
 }
 
-void Actor::onPlace()
+void Glyph::onPlace()
 { // 1. Reveal targets update
 	std::vector<std::string> allReveals = getAllRevealTargets();
 	if (!allReveals.empty() && pLocation)
@@ -296,10 +296,10 @@ void Actor::onPlace()
 
 			// Check if all revealers in this location targeting targetName have revealed it
 			bool isAllRevealed = true;
-			std::vector<observer_ptr<Actor>> actors = pLocation->getAllActors();
+			std::vector<observer_ptr<Glyph>> actors = pLocation->getAllActors();
 			for (uindex i = 0; (i < actors.size()) && isAllRevealed; ++i)
 			{
-				observer_ptr<Actor> otherActor = actors[i];
+				observer_ptr<Glyph> otherActor = actors[i];
 				if (otherActor)
 				{
 					const auto& otherTargets = otherActor->getAllRevealTargets();
@@ -315,7 +315,7 @@ void Actor::onPlace()
 				}
 			}
 
-			observer_ptr<Actor> pTarget = pLocation->findActor(targetName);
+			observer_ptr<Glyph> pTarget = pLocation->findActor(targetName);
 			if (pTarget)
 			{
 				observer_ptr<World> world = pLocation->getWorld();
@@ -376,7 +376,7 @@ void Actor::onPlace()
 	}
 }
 
-bool Actor::onTap(i32 numTaps)
+bool Glyph::onTap(i32 numTaps)
 {
 	bool retVal = false;
 	if (!isHidden() && pLocation)
@@ -594,7 +594,7 @@ bool Actor::onTap(i32 numTaps)
 	return retVal;
 }
 
-bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
+bool Glyph::onDrop(observer_ptr<Glyph> pDroppedActor)
 {
 	bool retVal = false;
 	if (pDroppedActor && (pDroppedActor != this) && pLocation)
@@ -608,7 +608,8 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 			{
 				observer_ptr<Location> pOldLocation = pDroppedActor->getLocation();
 				pLocation->takeActor(pDroppedActor);
-				pDroppedActor->setPos(getPos());
+				pLocation->reparentActor(pDroppedActor, this);
+				pDroppedActor->setWorldPos(getWorldPos());
 				pDroppedActor->setHidden(true);
 				pDroppedActor->props.set("container", getName());
 				pDroppedActor->props.set("location", pLocation->getName());
@@ -616,19 +617,20 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 				props.setBool("toggled", true);
 				for (const std::string& rTargetName : pDroppedActor->getAllRevealTargets())
 				{
-					observer_ptr<Actor> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
+					observer_ptr<Glyph> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
 					if (pTarget)
 					{
+						f32Point droppedWorldPos = pDroppedActor->getWorldPos();
+						f32Point targetWorldPos = pTarget->getWorldPos();
 						pLocation->takeActor(pTarget);
-						f32Point parentPos = pDroppedActor->getPos();
 						f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-						    pTarget->getPos().x - pDroppedActor->getPos().x);
+						    targetWorldPos.x - droppedWorldPos.x);
 						f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-						    pTarget->getPos().y - pDroppedActor->getPos().y);
+						    targetWorldPos.y - droppedWorldPos.y);
 						f32Point revealOffset(targetDeltaX, targetDeltaY);
 						pTarget->props.setFloat("parentRevealDeltaX", revealOffset.x);
 						pTarget->props.setFloat("parentRevealDeltaY", revealOffset.y);
-						pTarget->setPos(parentPos);
+						pTarget->setWorldPos(droppedWorldPos);
 						pTarget->setHidden(true);
 						pTarget->props.set("container", pDroppedActor->getName());
 						pTarget->props.set("location", pLocation->getName());
@@ -664,7 +666,8 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 					{
 						observer_ptr<Location> pOldLocation = pDroppedActor->getLocation();
 						pLocation->takeActor(pDroppedActor);
-						pDroppedActor->setPos(getPos());
+						pLocation->reparentActor(pDroppedActor, this);
+						pDroppedActor->setWorldPos(getWorldPos());
 						pDroppedActor->setHidden(true);
 						pDroppedActor->props.set("container", getName());
 						pDroppedActor->props.set("location", pLocation->getName());
@@ -672,18 +675,19 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 						props.setBool("toggled", true);
 						for (const std::string& rTargetName : pDroppedActor->getAllRevealTargets())
 						{
-							observer_ptr<Actor> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
+							observer_ptr<Glyph> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
 							if (pTarget)
 							{
+								f32Point droppedWorldPos = pDroppedActor->getWorldPos();
+								f32Point targetWorldPos = pTarget->getWorldPos();
 								pLocation->takeActor(pTarget);
-								f32Point parentPos = pDroppedActor->getPos();
 								f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-								    pTarget->getPos().x - pDroppedActor->getPos().x);
+								    targetWorldPos.x - droppedWorldPos.x);
 								f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-								    pTarget->getPos().y - pDroppedActor->getPos().y);
+								    targetWorldPos.y - droppedWorldPos.y);
 								pTarget->props.setFloat("parentRevealDeltaX", targetDeltaX);
 								pTarget->props.setFloat("parentRevealDeltaY", targetDeltaY);
-								pTarget->setPos(parentPos);
+								pTarget->setWorldPos(droppedWorldPos);
 								pTarget->setHidden(true);
 								pTarget->props.set("container", pDroppedActor->getName());
 								pTarget->props.set("location", pLocation->getName());
@@ -710,13 +714,253 @@ bool Actor::onDrop(observer_ptr<Actor> pDroppedActor)
 	return retVal;
 }
 
-void Actor::render(SDL_Renderer* pRenderer, f32 alpha)
+void Glyph::render(SDL_Renderer* pRenderer, f32 alpha)
 {
 	if (!isHidden())
 	{
 		Rectangle bounds = getBounds();
 		if (isDrawBackground())
-			GlyphCache::instance().renderBlankBackground(bounds, alpha);
-		GlyphCache::instance().renderGlyph(getActiveGlyph(), bounds, getRotation(), isFlipHoriz(), isFlipVert(), alpha);
+			Glyph::renderCachedBlankBackground(bounds, alpha);
+		Glyph::renderCachedGlyph(getActiveGlyph(), bounds, getRotation(), isFlipHoriz(), isFlipVert(), alpha);
+	}
+}
+
+std::string Glyph::resolveCachePath(const std::string& rGlyphName)
+{
+	std::string retVal;
+	if (!rGlyphName.empty())
+	{
+		std::vector<std::string> exts = { ".svg", ".png" };
+		bool isDefaultGame = sCacheCurrentGame.empty() || sCacheCurrentGame == "_default";
+
+		if (!isDefaultGame && !sCacheGameAssetsRoot.empty())
+		{
+			for (const std::string& rExt : exts)
+			{
+				std::filesystem::path path = std::filesystem::path(sCacheGameAssetsRoot) / sCacheCurrentGame / "images" / (rGlyphName + rExt);
+				if (retVal.empty() && std::filesystem::exists(path))
+					retVal = path.string();
+			}
+		}
+
+		for (const std::string& rExt : exts)
+		{
+			std::filesystem::path path = std::filesystem::path(sCacheImagesDir) / (rGlyphName + rExt);
+			if (retVal.empty() && std::filesystem::exists(path))
+				retVal = path.string();
+		}
+
+		if (retVal.empty())
+		{
+			std::filesystem::path direct = std::filesystem::path(sCacheImagesDir) / rGlyphName;
+			if (std::filesystem::exists(direct))
+				retVal = direct.string();
+		}
+
+		if (retVal.empty() && FontAwesome::iconMap.find(rGlyphName) != FontAwesome::iconMap.end())
+			retVal = "fontawesome:" + rGlyphName;
+	}
+	return retVal;
+}
+
+bool Glyph::initCache(SDL_Renderer* pRenderer, const std::string& rImagesDir)
+{
+	sCacheRenderer = observer_ptr<SDL_Renderer>(pRenderer);
+	sCacheImagesDir = rImagesDir;
+
+	std::filesystem::path fontsDir = std::filesystem::path(rImagesDir).parent_path() / "fonts";
+	std::vector<std::string> fontNames = { "FontAwesome-Regular.ttf", "FontAwesome-Regular.otf" };
+	for (usize fontIndex = 0; fontIndex < fontNames.size() && !sCacheFontAwesomeFont; ++fontIndex)
+	{
+		const std::string& rFontName = fontNames[fontIndex];
+		std::filesystem::path fontPath = fontsDir / rFontName;
+		if (std::filesystem::exists(fontPath))
+		{
+			TTF_Init();
+			sCacheFontAwesomeFont = TTF_OpenFont(fontPath.string().c_str(), 48);
+			if (sCacheFontAwesomeFont)
+				std::cout << "[Glyph] Loaded FontAwesome font: " << fontPath.string() << std::endl;
+		}
+	}
+	return true;
+}
+
+void Glyph::shutdownCache()
+{
+	clearCache();
+	sCacheRenderer = nullptr;
+	if (sCacheFontAwesomeFont)
+	{
+		TTF_CloseFont(sCacheFontAwesomeFont.get());
+		sCacheFontAwesomeFont = nullptr;
+	}
+	TTF_Quit();
+}
+
+void Glyph::setCacheImagesDir(const std::string& rDir)
+{
+	if (sCacheImagesDir != rDir)
+	{
+		clearCache();
+		sCacheImagesDir = rDir;
+	}
+}
+
+void Glyph::setCacheGameAssetsRoot(const std::string& rRoot)
+{
+	sCacheGameAssetsRoot = rRoot;
+}
+
+void Glyph::setCacheCurrentGame(const std::string& rGame)
+{
+	sCacheCurrentGame = rGame;
+	clearCache();
+}
+
+std::string Glyph::getCacheImagesDir()
+{
+	return sCacheImagesDir;
+}
+
+void Glyph::clearCache()
+{
+	for (auto& [name, pTexture] : sCacheTextures)
+		if (pTexture)
+			SDL_DestroyTexture(pTexture.get());
+	sCacheTextures.clear();
+}
+
+bool Glyph::isFromFontAwesome(const std::string& rGlyphName)
+{
+	return FontAwesome::iconMap.find(rGlyphName) != FontAwesome::iconMap.end();
+}
+
+observer_ptr<SDL_Texture> Glyph::renderCacheFontAwesomeGlyph(const std::string& rGlyphName, i32 size)
+{
+	observer_ptr<SDL_Texture> retVal;
+	if (sCacheFontAwesomeFont && sCacheRenderer)
+	{
+		auto it = FontAwesome::iconMap.find(rGlyphName);
+		if (it != FontAwesome::iconMap.end())
+		{
+			observer_ptr<SDL_Surface> pSurface(TTF_RenderGlyph_Blended(sCacheFontAwesomeFont.get(), it->second, SDL_Color{ 0, 0, 0, 255 }));
+			if (pSurface)
+			{
+				retVal = SDL_CreateTextureFromSurface(sCacheRenderer.get(), pSurface.get());
+				SDL_DestroySurface(pSurface.get());
+			}
+		}
+	}
+	return retVal;
+}
+
+observer_ptr<SDL_Texture> Glyph::getCachedTexture(const std::string& rGlyphName)
+{
+	observer_ptr<SDL_Texture> retVal;
+	if (sCacheRenderer && !rGlyphName.empty())
+	{
+		auto it = sCacheTextures.find(rGlyphName);
+		if (it != sCacheTextures.end())
+		{
+			retVal = it->second;
+		}
+		else
+		{
+			std::string path = resolveCachePath(rGlyphName);
+			if (!path.empty() && path.rfind("fontawesome:", 0) == 0)
+			{
+				retVal = renderCacheFontAwesomeGlyph(rGlyphName);
+			}
+			else if (!path.empty())
+			{
+				observer_ptr<SDL_Surface> pSurface(IMG_Load(path.c_str()));
+				if (pSurface)
+				{
+					retVal = SDL_CreateTextureFromSurface(sCacheRenderer.get(), pSurface.get());
+					SDL_DestroySurface(pSurface.get());
+				}
+			}
+			sCacheTextures[rGlyphName] = retVal;
+		}
+	}
+	return retVal;
+}
+
+std::vector<std::string> Glyph::getAllCacheGlyphs()
+{
+	std::vector<std::string> retVal;
+	if (std::filesystem::exists(sCacheImagesDir))
+	{
+		for (const auto& rEntry : std::filesystem::directory_iterator(sCacheImagesDir))
+		{
+			if (rEntry.is_regular_file())
+			{
+				std::string extension = rEntry.path().extension().string();
+				if (extension == ".svg" || extension == ".png")
+					retVal.push_back(rEntry.path().stem().string());
+			}
+		}
+		std::sort(retVal.begin(), retVal.end());
+	}
+	return retVal;
+}
+
+void Glyph::renderCachedBlankBackground(const f32Rectangle& rDst, f32 alpha)
+{
+	observer_ptr<SDL_Texture> pTexture = getCachedTexture("_blank");
+	if (pTexture)
+	{
+		SDL_SetTextureAlphaModFloat(pTexture.get(), alpha);
+		SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
+		SDL_RenderTexture(sCacheRenderer.get(), pTexture.get(), nullptr, &dest);
+	}
+	else
+	{
+		SDL_SetRenderDrawColor(sCacheRenderer.get(), 180, 180, 180, (Uint8)(alpha * 200.0f));
+		SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
+		SDL_RenderFillRect(sCacheRenderer.get(), &dest);
+	}
+}
+
+void Glyph::renderCachedGlyph(const std::string& rGlyphName, const f32Rectangle& rDst, f32 rotation, bool flipH, bool flipV, f32 alpha)
+{
+	if (!rGlyphName.empty() && rGlyphName != "blank" && rGlyphName != "_blank_ignore")
+	{
+		observer_ptr<SDL_Texture> pTexture = getCachedTexture(rGlyphName);
+		if (pTexture)
+		{
+			SDL_SetTextureAlphaModFloat(pTexture.get(), alpha);
+			SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
+			if (isFromFontAwesome(rGlyphName))
+			{
+				f32 scaledW = dest.w * 0.75f;
+				f32 scaledH = dest.h * 0.75f;
+				dest.x += (dest.w - scaledW) * 0.5f;
+				dest.y += (dest.h - scaledH) * 0.5f;
+				dest.w = scaledW;
+				dest.h = scaledH;
+			}
+
+			SDL_FlipMode flip = SDL_FLIP_NONE;
+			if (flipH && flipV)
+				flip = SDL_FLIP_HORIZONTAL_AND_VERTICAL;
+			else if (flipH)
+				flip = SDL_FLIP_HORIZONTAL;
+			else if (flipV)
+				flip = SDL_FLIP_VERTICAL;
+
+			if (rotation != 0.0f || flip != SDL_FLIP_NONE)
+				SDL_RenderTextureRotated(sCacheRenderer.get(), pTexture.get(), nullptr, &dest, (double)rotation, nullptr, flip);
+			else
+				SDL_RenderTexture(sCacheRenderer.get(), pTexture.get(), nullptr, &dest);
+		}
+		else
+		{
+			SDL_SetRenderDrawColor(sCacheRenderer.get(), 100, 150, 200, (Uint8)(alpha * 255.0f));
+			SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
+			SDL_RenderFillRect(sCacheRenderer.get(), &dest);
+			SDL_SetRenderDrawColor(sCacheRenderer.get(), 255, 255, 255, (Uint8)(alpha * 255.0f));
+			SDL_RenderRect(sCacheRenderer.get(), &dest);
+		}
 	}
 }
