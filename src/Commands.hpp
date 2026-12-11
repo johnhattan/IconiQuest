@@ -4,6 +4,9 @@
 struct World;
 class Glyph;
 
+std::string formatCode(const std::string& rScript);
+std::string unformatCode(const std::string& rScript);
+
 struct CommandContext
 {
 	World& world;
@@ -11,7 +14,7 @@ struct CommandContext
 	std::vector<std::string> args;
 	std::unordered_map<std::string, std::string> kwargs;
 	i32 numTaps = 1;
-	std::unordered_set<std::string> visibleAtStart;
+	observer_ptr<Glyph> pDroppedActor = nullptr;
 
 	std::string get(const std::string& rKey, const std::string& rDefault = "") const
 	{
@@ -41,7 +44,7 @@ public:
 
 	void registerCommand(const std::string& rName, CommandFunc fn);
 	bool hasCommand(const std::string& rName) const;
-	bool execute(const std::string& rCommandLine, World& rWorld, Glyph& rActor, i32 numTaps = 1) const;
+	bool execute(const std::string& rCommandLine, World& rWorld, Glyph& rActor, i32 numTaps = 1, observer_ptr<Glyph> pDroppedActor = nullptr) const;
 	void registerDefaultCommands();
 
 private:

@@ -9,6 +9,21 @@
 
 namespace
 {
+	struct ScriptValue
+	{
+		std::string text;
+		bool isKnown = false;
+		bool isNumber = false;
+		f32 number = 0.0f;
+	};
+
+	std::string toLower(std::string value)
+	{
+		for (char& rChar : value)
+			rChar = (char)std::tolower((unsigned char)rChar);
+		return value;
+	}
+
 	std::string trim(std::string value)
 	{
 		std::string retVal;
@@ -18,6 +33,1095 @@ namespace
 			retVal = std::string(itStart, itEnd);
 		return retVal;
 	}
+
+	bool isQuotedString(const std::string& rValue)
+	{
+		bool retVal = false;
+		if (rValue.size() >= 2)
+		{
+			char first = rValue.front();
+			char last = rValue.back();
+			bool singleQuoted = first == '\'' && last == '\'';
+			retVal = singleQuoted;
+		}
+		return retVal;
+	}
+
+	bool hasInvalidDoubleQuoteDelimiter(const std::string& rLine)
+	{
+		bool retVal = false;
+		bool inSingleQuote = false;
+		bool escaped = false;
+
+		for (usize i = 0; i < rLine.size() && !retVal; ++i)
+		{
+			char ch = rLine[i];
+			if (escaped)
+				escaped = false;
+			else if (ch == '\\')
+				escaped = true;
+			else if (ch == '\'')
+				inSingleQuote = !inSingleQuote;
+			else if (ch == '"' && !inSingleQuote)
+				retVal = true;
+		}
+
+		return retVal;
+	}
+
+	bool isEscaped(const std::string& rText, usize index)
+	{
+		bool retVal = false;
+		if (index > 0 && index <= rText.size())
+		{
+			usize slashCount = 0;
+			usize i = index;
+			while (i > 0 && rText[i - 1] == '\\')
+			{
+				++slashCount;
+				--i;
+			}
+			retVal = (slashCount % 2) == 1;
+		}
+		return retVal;
+	}
+
+	std::string stripQuotes(const std::string& rValue)
+	{
+		std::string retVal = rValue;
+		if (isQuotedString(rValue))
+			retVal = rValue.substr(1, rValue.size() - 2);
+		return retVal;
+	}
+
+	bool tryParseFloat(const std::string& rValue, f32& outNumber)
+	{
+		bool retVal = false;
+		if (!rValue.empty())
+		{
+			try
+			{
+				size_t parsedLength = 0;
+				f32 parsed = std::stof(rValue, &parsedLength);
+				if (parsedLength == rValue.size())
+				{
+					outNumber = parsed;
+					retVal = true;
+				}
+			} catch (const std::exception&)
+			{
+				retVal = false;
+			}
+		}
+		return retVal;
+	}
+
+	std::string formatFloat(f32 value)
+	{
+		std::ostringstream out;
+		out << value;
+		return out.str();
+	}
+
+	std::string unescapeScriptString(const std::string& rValue)
+	{
+		std::string retVal;
+		retVal.reserve(rValue.size());
+		for (usize i = 0; i < rValue.size(); ++i)
+		{
+			char ch = rValue[i];
+			if (ch == '\\' && i + 1 < rValue.size())
+			{
+				char next = rValue[i + 1];
+				if (next == 'n')
+				{
+					retVal.push_back('\n');
+					++i;
+				}
+				else if (next == 't')
+				{
+					retVal.push_back('\t');
+					++i;
+				}
+				else if (next == '\\')
+				{
+					retVal.push_back('\\');
+					++i;
+				}
+				else if (next == '"')
+				{
+					retVal.push_back('"');
+					++i;
+				}
+				else if (next == '\'')
+				{
+					retVal.push_back('\'');
+					++i;
+				}
+				else
+					retVal.push_back(ch);
+			}
+			else
+				retVal.push_back(ch);
+		}
+		return retVal;
+	}
+
+	std::vector<std::string> splitTokensPreservingQuotes(const std::string& rLine)
+	{
+		std::vector<std::string> retVal;
+		std::string token;
+		bool inQuote = false;
+		char quoteChar = '\0';
+
+		for (usize i = 0; i < rLine.size(); ++i)
+		{
+			char ch = rLine[i];
+			bool isWhitespace = std::isspace((unsigned char)ch) != 0;
+			if (inQuote)
+			{
+				token.push_back(ch);
+				if (ch == quoteChar && !isEscaped(rLine, i))
+					inQuote = false;
+			}
+			else
+			{
+				if (ch == '\'')
+				{
+					token.push_back(ch);
+					inQuote = true;
+					quoteChar = ch;
+				}
+				else if (isWhitespace)
+				{
+					if (!token.empty())
+					{
+						retVal.push_back(token);
+						token.clear();
+					}
+				}
+				else
+					token.push_back(ch);
+			}
+		}
+
+		if (!token.empty())
+			retVal.push_back(token);
+		return retVal;
+	}
+
+	std::vector<std::string> splitScriptStatements(const std::string& rScript)
+	{
+		std::vector<std::string> retVal;
+		std::string current;
+		bool inQuote = false;
+		char quoteChar = '\0';
+
+		for (usize i = 0; i < rScript.size(); ++i)
+		{
+			char ch = rScript[i];
+			if (inQuote)
+			{
+				current.push_back(ch);
+				if (ch == quoteChar && !isEscaped(rScript, i))
+					inQuote = false;
+			}
+			else
+			{
+				bool isSeparator = ch == ';' || ch == '\n' || ch == '\r';
+				if (ch == '\'')
+				{
+					current.push_back(ch);
+					inQuote = true;
+					quoteChar = ch;
+				}
+				else if (isSeparator)
+				{
+					std::string normalized = trim(current);
+					if (!normalized.empty())
+						retVal.push_back(normalized);
+					current.clear();
+				}
+				else
+					current.push_back(ch);
+			}
+		}
+
+		std::string tail = trim(current);
+		if (!tail.empty())
+			retVal.push_back(tail);
+		return retVal;
+	}
+
+	bool splitReference(const std::string& rValue, std::string& rObjectName, std::string& rMemberName)
+	{
+		bool retVal = false;
+		usize dotPos = rValue.find('.');
+		if (dotPos != std::string::npos && dotPos > 0 && dotPos + 1 < rValue.size())
+		{
+			rObjectName = rValue.substr(0, dotPos);
+			rMemberName = rValue.substr(dotPos + 1);
+			retVal = true;
+		}
+		return retVal;
+	}
+
+	bool isNilLiteral(const std::string& rValue)
+	{
+		std::string trimmed = trim(rValue);
+		bool retVal = !trimmed.empty() && !isQuotedString(trimmed) && toLower(trimmed) == "nil";
+		return retVal;
+	}
+
+	bool startsWithKeyword(const std::string& rLine, const std::string& rKeyword)
+	{
+		bool retVal = false;
+		std::string loweredLine = toLower(trim(rLine));
+		std::string loweredKeyword = toLower(rKeyword);
+		if (loweredLine == loweredKeyword)
+			retVal = true;
+		else if (loweredLine.size() > loweredKeyword.size() && loweredLine.compare(0, loweredKeyword.size(), loweredKeyword) == 0)
+		{
+			char next = loweredLine[loweredKeyword.size()];
+			retVal = std::isspace((unsigned char)next) != 0;
+		}
+		return retVal;
+	}
+
+	std::string extractKeywordPayload(const std::string& rLine, const std::string& rKeyword)
+	{
+		std::string retVal;
+		if (startsWithKeyword(rLine, rKeyword))
+		{
+			std::string loweredLine = toLower(trim(rLine));
+			usize keywordLength = rKeyword.size();
+			if (loweredLine.size() > keywordLength)
+				retVal = trim(rLine.substr(keywordLength));
+		}
+		return retVal;
+	}
+
+	bool isAssignmentStatement(const std::string& rLine)
+	{
+		bool retVal = false;
+		if (!(startsWithKeyword(rLine, "if") || startsWithKeyword(rLine, "while")))
+		{
+			bool hasComparator = rLine.find("==") != std::string::npos || rLine.find("!=") != std::string::npos ||
+			                     rLine.find("<=") != std::string::npos || rLine.find(">=") != std::string::npos;
+			usize eqPos = rLine.find('=');
+			if (!hasComparator && eqPos != std::string::npos)
+			{
+				std::string lhs = trim(rLine.substr(0, eqPos));
+				bool lhsHasWhitespace = lhs.find_first_of(" \t\r\n") != std::string::npos;
+				retVal = !lhs.empty() && !lhsHasWhitespace;
+			}
+		}
+		return retVal;
+	}
+
+	bool parseOptionsBlock(
+	    const std::string& rLine,
+	    std::string& outCommandPart,
+	    std::unordered_map<std::string, std::string>& outOptionKv,
+	    std::string& outError)
+	{
+		bool retVal = true;
+		outCommandPart = trim(rLine);
+		outOptionKv.clear();
+		outError.clear();
+
+		usize openBrace = std::string::npos;
+		bool inQuote = false;
+		char quoteChar = '\0';
+		for (usize i = 0; i < outCommandPart.size() && openBrace == std::string::npos; ++i)
+		{
+			char ch = outCommandPart[i];
+			if (inQuote)
+			{
+				if (ch == quoteChar && !isEscaped(outCommandPart, i))
+					inQuote = false;
+			}
+			else
+			{
+				if (ch == '\'')
+				{
+					inQuote = true;
+					quoteChar = ch;
+				}
+				else if (ch == '{')
+					openBrace = i;
+			}
+		}
+
+		if (openBrace != std::string::npos)
+		{
+			usize closeBrace = std::string::npos;
+			inQuote = false;
+			quoteChar = '\0';
+			for (usize i = openBrace + 1; i < outCommandPart.size() && closeBrace == std::string::npos; ++i)
+			{
+				char ch = outCommandPart[i];
+				if (inQuote)
+				{
+					if (ch == quoteChar && !isEscaped(outCommandPart, i))
+						inQuote = false;
+				}
+				else
+				{
+					if (ch == '\'')
+					{
+						inQuote = true;
+						quoteChar = ch;
+					}
+					else if (ch == '}')
+						closeBrace = i;
+					else if (ch == '{')
+					{
+						outError = "Nested '{' is not supported in options block.";
+						retVal = false;
+					}
+				}
+			}
+
+			if (closeBrace == std::string::npos)
+			{
+				outError = "Missing closing '}' for options block.";
+				retVal = false;
+			}
+
+			if (retVal)
+			{
+				std::string tail = trim(outCommandPart.substr(closeBrace + 1));
+				if (!tail.empty())
+				{
+					outError = "Unexpected text after options block: " + tail;
+					retVal = false;
+				}
+			}
+
+			if (retVal)
+			{
+				std::string body = trim(outCommandPart.substr(openBrace + 1, closeBrace - openBrace - 1));
+				outCommandPart = trim(outCommandPart.substr(0, openBrace));
+				if (outCommandPart.empty())
+				{
+					outError = "Options block requires a command before '{'.";
+					retVal = false;
+				}
+				else if (!body.empty())
+				{
+					std::vector<std::string> optionTokens = splitTokensPreservingQuotes(body);
+					for (usize i = 0; i < optionTokens.size() && retVal; ++i)
+					{
+						const std::string& rToken = optionTokens[i];
+						usize eqPos = rToken.find('=');
+						if (eqPos == std::string::npos || eqPos == 0 || eqPos + 1 >= rToken.size())
+						{
+							outError = "Invalid option token in block: " + rToken;
+							retVal = false;
+						}
+						else
+						{
+							outOptionKv[rToken.substr(0, eqPos)] = rToken.substr(eqPos + 1);
+						}
+					}
+				}
+			}
+		}
+
+		return retVal;
+	}
+
+	struct MiniInterpreter
+	{
+		struct IfBounds
+		{
+			std::vector<usize> elseIfIndices;
+			usize elseIndex = std::string::npos;
+			usize endIfIndex = std::string::npos;
+			bool isValid = false;
+		};
+
+		World& world;
+		Glyph& rootActor;
+		observer_ptr<Glyph> pDroppedActor;
+		i32 numTaps;
+		const std::function<bool(Glyph&, const std::string&, const std::vector<std::string>&, const std::unordered_map<std::string, std::string>&)>& commandInvoker;
+		std::unordered_map<std::string, std::string> locals;
+		bool hasParseError = false;
+
+		void reportParseError(const std::string& rMessage, const std::string& rLine) const
+		{
+			std::cerr << "[Commands] Script parse error: " << rMessage;
+			if (!rLine.empty())
+				std::cerr << " (line: " << rLine << ")";
+			std::cerr << std::endl;
+		}
+
+		observer_ptr<Glyph> findGlyph(const std::string& rName) const
+		{
+			observer_ptr<Glyph> retVal = nullptr;
+			observer_ptr<Location> pLocation = rootActor.getLocation();
+			if (!pLocation)
+				pLocation = world.getCurrentLocation();
+			if (pLocation && !rName.empty())
+				retVal = pLocation->findActor(rName);
+			return retVal;
+		}
+
+		ScriptValue makeKnownValue(const std::string& rText) const
+		{
+			ScriptValue retVal;
+			retVal.text = rText;
+			retVal.isKnown = true;
+			retVal.isNumber = tryParseFloat(rText, retVal.number);
+			return retVal;
+		}
+
+		bool tryGetGlyphPropertyForScript(const Glyph& rGlyph, const std::string& rPropertyName, std::string& outValue, bool& outExists) const
+		{
+			bool retVal = true;
+			outExists = rGlyph.props.has(rPropertyName);
+			outValue = rGlyph.props.get(rPropertyName);
+			if (rPropertyName == "visible" && !outExists)
+			{
+				outValue = rGlyph.isHidden() ? "false" : "true";
+				outExists = true;
+			}
+			return retVal;
+		}
+
+		bool tryResolveProperty(const std::string& rReference, std::string& outValue, bool& outExists) const
+		{
+			bool retVal = false;
+			outExists = false;
+			std::string objectName;
+			std::string propertyName;
+			if (splitReference(rReference, objectName, propertyName))
+			{
+				std::string objectLower = toLower(objectName);
+				if (objectLower == "world")
+				{
+					outExists = world.getProps().has(propertyName);
+					outValue = world.getProps().get(propertyName);
+					retVal = true;
+				}
+				else if (objectLower == "actor" || objectLower == "this" || objectName == rootActor.getName() || objectName == rootActor.getId())
+				{
+					retVal = tryGetGlyphPropertyForScript(rootActor, propertyName, outValue, outExists);
+				}
+				else if (objectLower == "dropped" && pDroppedActor)
+				{
+					retVal = tryGetGlyphPropertyForScript(*pDroppedActor, propertyName, outValue, outExists);
+				}
+				else if (objectLower == "dropped")
+				{
+					retVal = true;
+				}
+				else
+				{
+					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
+					if (pGlyph)
+					{
+						retVal = tryGetGlyphPropertyForScript(*pGlyph, propertyName, outValue, outExists);
+					}
+				}
+			}
+			return retVal;
+		}
+
+		bool assignProperty(const std::string& rReference, const std::string& rValue)
+		{
+			bool retVal = false;
+			std::string objectName;
+			std::string propertyName;
+			if (splitReference(rReference, objectName, propertyName))
+			{
+				std::string objectLower = toLower(objectName);
+				if (objectLower == "world")
+				{
+					world.getProps().set(propertyName, rValue);
+					retVal = true;
+				}
+				else if (objectLower == "actor" || objectLower == "this" || objectName == rootActor.getName() || objectName == rootActor.getId())
+				{
+					rootActor.props.set(propertyName, rValue);
+					retVal = true;
+				}
+				else if (objectLower == "dropped" && pDroppedActor)
+				{
+					pDroppedActor->props.set(propertyName, rValue);
+					retVal = true;
+				}
+				else
+				{
+					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
+					if (pGlyph)
+					{
+						pGlyph->props.set(propertyName, rValue);
+						retVal = true;
+					}
+				}
+			}
+			return retVal;
+		}
+
+		bool removeProperty(const std::string& rReference)
+		{
+			bool retVal = false;
+			std::string objectName;
+			std::string propertyName;
+			if (splitReference(rReference, objectName, propertyName))
+			{
+				std::string objectLower = toLower(objectName);
+				if (objectLower == "world")
+				{
+					world.getProps().remove(propertyName);
+					retVal = true;
+				}
+				else if (objectLower == "actor" || objectLower == "this" || objectName == rootActor.getName() || objectName == rootActor.getId())
+				{
+					rootActor.props.remove(propertyName);
+					retVal = true;
+				}
+				else if (objectLower == "dropped" && pDroppedActor)
+				{
+					pDroppedActor->props.remove(propertyName);
+					retVal = true;
+				}
+				else
+				{
+					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
+					if (pGlyph)
+					{
+						pGlyph->props.remove(propertyName);
+						retVal = true;
+					}
+				}
+			}
+			return retVal;
+		}
+
+		ScriptValue resolveToken(const std::string& rToken) const
+		{
+			ScriptValue retVal;
+			if (isQuotedString(rToken))
+				retVal = makeKnownValue(stripQuotes(rToken));
+			else
+			{
+				auto itLocal = locals.find(rToken);
+				if (itLocal != locals.end())
+					retVal = makeKnownValue(itLocal->second);
+				else
+				{
+					std::string propValue;
+					bool propExists = false;
+					if (tryResolveProperty(rToken, propValue, propExists))
+					{
+						if (propExists)
+							retVal = makeKnownValue(propValue);
+						else
+							retVal = makeKnownValue("");
+					}
+					else
+					{
+						f32 parsedNumber = 0.0f;
+						if (tryParseFloat(rToken, parsedNumber))
+							retVal = makeKnownValue(formatFloat(parsedNumber));
+						else
+						{
+							std::string lowered = toLower(rToken);
+							if (lowered == "true" || lowered == "false")
+								retVal = makeKnownValue(lowered);
+						}
+					}
+				}
+			}
+			return retVal;
+		}
+
+		ScriptValue evaluateExpression(const std::string& rExpression) const
+		{
+			ScriptValue retVal;
+			std::vector<std::string> tokens = splitTokensPreservingQuotes(rExpression);
+			if (tokens.size() == 1)
+			{
+				ScriptValue single = resolveToken(tokens[0]);
+				if (single.isKnown)
+					retVal = single;
+				else
+					retVal = makeKnownValue(tokens[0]);
+			}
+			else if (tokens.size() >= 3)
+			{
+				ScriptValue first = resolveToken(tokens[0]);
+				if (first.isKnown && first.isNumber)
+				{
+					bool isValidMath = true;
+					f32 current = first.number;
+					for (usize i = 1; i + 1 < tokens.size() && isValidMath; i += 2)
+					{
+						std::string op = tokens[i];
+						ScriptValue rhs = resolveToken(tokens[i + 1]);
+						if (!rhs.isKnown || !rhs.isNumber || (op != "+" && op != "-"))
+						{
+							isValidMath = false;
+						}
+						else if (op == "+")
+							current += rhs.number;
+						else
+							current -= rhs.number;
+					}
+					if (isValidMath && (tokens.size() % 2 == 1))
+						retVal = makeKnownValue(formatFloat(current));
+				}
+
+				if (!retVal.isKnown)
+					retVal = makeKnownValue(rExpression);
+			}
+			else
+				retVal = makeKnownValue(rExpression);
+			return retVal;
+		}
+
+		bool evaluateCondition(const std::string& rCondition) const
+		{
+			bool retVal = false;
+			static const std::vector<std::string> operators = { "==", "!=", "<=", ">=", "<", ">" };
+			std::string opUsed;
+			usize opPos = std::string::npos;
+			bool inQuote = false;
+			char quoteChar = '\0';
+
+			for (usize i = 0; i < rCondition.size() && opPos == std::string::npos; ++i)
+			{
+				char ch = rCondition[i];
+				if (inQuote)
+				{
+					if (ch == quoteChar && !isEscaped(rCondition, i))
+						inQuote = false;
+				}
+				else
+				{
+					if (ch == '\'')
+					{
+						inQuote = true;
+						quoteChar = ch;
+					}
+					else
+					{
+						for (const std::string& rOp : operators)
+						{
+							if (i + rOp.size() <= rCondition.size() && rCondition.compare(i, rOp.size(), rOp) == 0)
+							{
+								opUsed = rOp;
+								opPos = i;
+							}
+						}
+					}
+				}
+			}
+
+			if (opPos == std::string::npos)
+			{
+				ScriptValue value = evaluateExpression(rCondition);
+				std::string lowered = toLower(value.text);
+				if (value.isNumber)
+					retVal = std::abs(value.number) > 0.0001f;
+				else if (lowered == "true")
+					retVal = true;
+				else if (lowered == "false")
+					retVal = false;
+				else
+					retVal = !value.text.empty();
+			}
+			else
+			{
+				std::string lhsText = trim(rCondition.substr(0, opPos));
+				std::string rhsText = trim(rCondition.substr(opPos + opUsed.size()));
+				bool lhsNil = isNilLiteral(lhsText);
+				bool rhsNil = isNilLiteral(rhsText);
+				if ((opUsed == "==" || opUsed == "!=") && (lhsNil || rhsNil))
+				{
+					if (lhsNil && rhsNil)
+						retVal = opUsed == "==";
+					else
+					{
+						std::string refText = lhsNil ? rhsText : lhsText;
+						std::string dummyValue;
+						bool propExists = false;
+						bool resolved = tryResolveProperty(refText, dummyValue, propExists);
+						bool isNil = !resolved || !propExists;
+						retVal = opUsed == "==" ? isNil : !isNil;
+					}
+				}
+				else
+				{
+				ScriptValue lhs = evaluateExpression(lhsText);
+				ScriptValue rhs = evaluateExpression(rhsText);
+				bool numericCompare = lhs.isNumber && rhs.isNumber;
+
+				if (opUsed == "==")
+				{
+					if (numericCompare)
+						retVal = std::abs(lhs.number - rhs.number) <= 0.0001f;
+					else
+						retVal = lhs.text == rhs.text;
+				}
+				else if (opUsed == "!=")
+				{
+					if (numericCompare)
+						retVal = std::abs(lhs.number - rhs.number) > 0.0001f;
+					else
+						retVal = lhs.text != rhs.text;
+				}
+				else if (numericCompare)
+				{
+					if (opUsed == "<")
+						retVal = lhs.number < rhs.number;
+					else if (opUsed == "<=")
+						retVal = lhs.number <= rhs.number;
+					else if (opUsed == ">")
+						retVal = lhs.number > rhs.number;
+					else if (opUsed == ">=")
+						retVal = lhs.number >= rhs.number;
+				}
+				}
+			}
+			return retVal;
+		}
+
+		IfBounds findIfBounds(const std::vector<std::string>& rStatements, usize ifIndex, usize endExclusive)
+		{
+			IfBounds retVal;
+			i32 depth = 0;
+			for (usize i = ifIndex + 1; i < endExclusive && !retVal.isValid; ++i)
+			{
+				const std::string& rLine = rStatements[i];
+				if (startsWithKeyword(rLine, "if"))
+					++depth;
+				else if (startsWithKeyword(rLine, "endif"))
+				{
+					if (depth == 0)
+					{
+						retVal.endIfIndex = i;
+						retVal.isValid = true;
+					}
+					else
+						--depth;
+				}
+				else if (depth == 0 && startsWithKeyword(rLine, "elseif"))
+				{
+					if (retVal.elseIndex == std::string::npos)
+						retVal.elseIfIndices.push_back(i);
+				}
+				else if (depth == 0 && startsWithKeyword(rLine, "else"))
+				{
+					if (retVal.elseIndex == std::string::npos)
+					{
+						retVal.elseIndex = i;
+						std::string elsePayload = extractKeywordPayload(rLine, "else");
+						if (!elsePayload.empty())
+						{
+							reportParseError("ELSE cannot have a condition. Use ELSEIF.", rLine);
+							hasParseError = true;
+						}
+					}
+				}
+			}
+			return retVal;
+		}
+
+		bool findWhileEnd(const std::vector<std::string>& rStatements, usize whileIndex, usize endExclusive, usize& outEndWhileIndex) const
+		{
+			bool retVal = false;
+			outEndWhileIndex = std::string::npos;
+			i32 depth = 0;
+			for (usize i = whileIndex + 1; i < endExclusive && !retVal; ++i)
+			{
+				const std::string& rLine = rStatements[i];
+				if (startsWithKeyword(rLine, "while"))
+					++depth;
+				else if (startsWithKeyword(rLine, "endwhile"))
+				{
+					if (depth == 0)
+					{
+						outEndWhileIndex = i;
+						retVal = true;
+					}
+					else
+						--depth;
+				}
+			}
+			return retVal;
+		}
+
+		bool executeCommandStatement(const std::string& rLine)
+		{
+			bool retVal = false;
+			std::string commandPart;
+			std::unordered_map<std::string, std::string> optionKv;
+			std::string optionError;
+			bool optionsOk = parseOptionsBlock(rLine, commandPart, optionKv, optionError);
+			std::vector<std::string> tokens;
+			if (optionsOk)
+				tokens = splitTokensPreservingQuotes(commandPart);
+			else
+				std::cerr << "[Commands] Script parse error: " << optionError << " (line: " << rLine << ")" << std::endl;
+
+			if (!tokens.empty())
+			{
+				Glyph* pTarget = &rootActor;
+				std::string commandName = tokens[0];
+				std::string objectName;
+				std::string memberName;
+				if (splitReference(tokens[0], objectName, memberName))
+				{
+					std::string objectLower = toLower(objectName);
+					if (objectLower == "dropped" && pDroppedActor)
+					{
+						pTarget = pDroppedActor.get();
+						commandName = memberName;
+					}
+					else
+					{
+						observer_ptr<Glyph> pCandidate = findGlyph(objectName);
+						if (pCandidate)
+						{
+							pTarget = pCandidate.get();
+							commandName = memberName;
+						}
+					}
+				}
+
+				std::vector<std::string> args;
+				std::unordered_map<std::string, std::string> kwargs;
+				bool hasInlineOptions = false;
+				for (usize i = 1; i < tokens.size(); ++i)
+				{
+					std::string token = tokens[i];
+					if (token.find('=') != std::string::npos && !isQuotedString(token))
+					{
+						std::cerr << "[Commands] Script parse error: Inline key=value command options are no longer supported; use { key=value }."
+						          << " (line: " << rLine << ")" << std::endl;
+						hasInlineOptions = true;
+					}
+					else if (!hasInlineOptions)
+					{
+						ScriptValue resolved = evaluateExpression(token);
+						args.push_back(resolved.isKnown ? resolved.text : stripQuotes(token));
+					}
+				}
+				if (!hasInlineOptions)
+				{
+					for (const auto& [rKey, rValueToken] : optionKv)
+					{
+						ScriptValue resolved = evaluateExpression(rValueToken);
+						kwargs[rKey] = resolved.isKnown ? resolved.text : stripQuotes(rValueToken);
+					}
+
+					retVal = commandInvoker(*pTarget, commandName, args, kwargs);
+				}
+			}
+			return retVal;
+		}
+
+		bool executeStatement(const std::string& rLine)
+		{
+			bool retVal = false;
+			if (hasInvalidDoubleQuoteDelimiter(rLine))
+			{
+				reportParseError("Double-quote string delimiters are not supported. Use single quotes.", rLine);
+				hasParseError = true;
+			}
+			else if (isAssignmentStatement(rLine))
+			{
+				usize eqPos = rLine.find('=');
+				std::string lhs = trim(rLine.substr(0, eqPos));
+				std::string rhs = trim(rLine.substr(eqPos + 1));
+				bool rhsIsNil = isNilLiteral(rhs);
+				if (lhs.find('.') != std::string::npos)
+				{
+					if (rhsIsNil)
+						retVal = removeProperty(lhs);
+					else
+					{
+						ScriptValue evaluated = evaluateExpression(rhs);
+						std::string value = evaluated.isKnown ? evaluated.text : rhs;
+						retVal = assignProperty(lhs, value);
+					}
+				}
+				else
+				{
+					if (rhsIsNil)
+						locals.erase(lhs);
+					else
+					{
+						ScriptValue evaluated = evaluateExpression(rhs);
+						std::string value = evaluated.isKnown ? evaluated.text : rhs;
+						locals[lhs] = value;
+					}
+					retVal = true;
+				}
+			}
+			else
+				retVal = executeCommandStatement(rLine);
+			return retVal;
+		}
+
+		bool executeRange(const std::vector<std::string>& rStatements, usize startIndex, usize endExclusive)
+		{
+			bool retVal = false;
+			usize i = startIndex;
+			while (i < endExclusive)
+			{
+				const std::string& rLine = rStatements[i];
+				if (startsWithKeyword(rLine, "if"))
+				{
+					IfBounds ifBounds = findIfBounds(rStatements, i, endExclusive);
+					if (ifBounds.isValid)
+					{
+						std::string condition = extractKeywordPayload(rLine, "if");
+						if (condition.empty())
+						{
+							reportParseError("Missing IF condition.", rLine);
+							hasParseError = true;
+							i = ifBounds.endIfIndex + 1;
+						}
+						else if (hasInvalidDoubleQuoteDelimiter(condition))
+						{
+							reportParseError("Double-quote string delimiters are not supported. Use single quotes.", rLine);
+							hasParseError = true;
+							i = ifBounds.endIfIndex + 1;
+						}
+						else
+						{
+							std::vector<usize> branchHeaders;
+							branchHeaders.push_back(i);
+							for (usize idx : ifBounds.elseIfIndices)
+								branchHeaders.push_back(idx);
+							if (ifBounds.elseIndex != std::string::npos)
+								branchHeaders.push_back(ifBounds.elseIndex);
+							branchHeaders.push_back(ifBounds.endIfIndex);
+
+							bool branchExecuted = false;
+							for (usize b = 0; b + 1 < branchHeaders.size() && !branchExecuted; ++b)
+							{
+								usize headerIndex = branchHeaders[b];
+								usize branchEnd = branchHeaders[b + 1];
+								const std::string& rHeaderLine = rStatements[headerIndex];
+								bool shouldRun = false;
+
+								if (startsWithKeyword(rHeaderLine, "else"))
+									shouldRun = true;
+								else if (startsWithKeyword(rHeaderLine, "if"))
+									shouldRun = evaluateCondition(extractKeywordPayload(rHeaderLine, "if"));
+								else if (startsWithKeyword(rHeaderLine, "elseif"))
+								{
+									std::string elseIfCondition = extractKeywordPayload(rHeaderLine, "elseif");
+									if (elseIfCondition.empty())
+									{
+										reportParseError("Missing ELSEIF condition.", rHeaderLine);
+										hasParseError = true;
+									}
+									else if (hasInvalidDoubleQuoteDelimiter(elseIfCondition))
+									{
+										reportParseError("Double-quote string delimiters are not supported. Use single quotes.", rHeaderLine);
+										hasParseError = true;
+									}
+									else
+										shouldRun = evaluateCondition(elseIfCondition);
+								}
+
+								if (shouldRun)
+								{
+									if (executeRange(rStatements, headerIndex + 1, branchEnd))
+										retVal = true;
+									branchExecuted = true;
+								}
+							}
+							i = ifBounds.endIfIndex + 1;
+						}
+					}
+					else
+					{
+						reportParseError("Missing ENDIF for IF block.", rLine);
+						hasParseError = true;
+						++i;
+					}
+				}
+				else if (startsWithKeyword(rLine, "while"))
+				{
+					usize endWhileIndex = std::string::npos;
+					bool hasEndWhile = findWhileEnd(rStatements, i, endExclusive, endWhileIndex);
+					if (hasEndWhile)
+					{
+						constexpr i32 kLoopLimit = 1024;
+						std::string condition = extractKeywordPayload(rLine, "while");
+						if (condition.empty())
+						{
+							reportParseError("Missing WHILE condition.", rLine);
+							hasParseError = true;
+							i = endWhileIndex + 1;
+						}
+						else if (hasInvalidDoubleQuoteDelimiter(condition))
+						{
+							reportParseError("Double-quote string delimiters are not supported. Use single quotes.", rLine);
+							hasParseError = true;
+							i = endWhileIndex + 1;
+						}
+						else
+						{
+							i32 iterations = 0;
+							while (evaluateCondition(condition) && iterations < kLoopLimit)
+							{
+								if (executeRange(rStatements, i + 1, endWhileIndex))
+									retVal = true;
+								++iterations;
+							}
+							if (iterations >= kLoopLimit)
+								std::cerr << "[Commands] Warning: while loop iteration limit reached for line: " << rLine << std::endl;
+							i = endWhileIndex + 1;
+						}
+					}
+					else
+					{
+						reportParseError("Missing ENDWHILE for WHILE block.", rLine);
+						hasParseError = true;
+						++i;
+					}
+				}
+				else if (startsWithKeyword(rLine, "elseif") || startsWithKeyword(rLine, "else") || startsWithKeyword(rLine, "endif") || startsWithKeyword(rLine, "endwhile"))
+				{
+					reportParseError("Unexpected block keyword.", rLine);
+					hasParseError = true;
+					++i;
+				}
+				else if (startsWithKeyword(rLine, "rem"))
+				{
+					++i;
+				}
+				else
+				{
+					if (executeStatement(rLine))
+						retVal = true;
+					++i;
+				}
+			}
+			return retVal;
+		}
+
+		bool execute(const std::string& rScript)
+		{
+			bool retVal = false;
+			std::vector<std::string> statements = splitScriptStatements(rScript);
+			if (!statements.empty())
+				retVal = executeRange(statements, 0, statements.size());
+			if (hasParseError)
+				retVal = false;
+			return retVal;
+		}
+	};
 
 	bool cmdRelocate(CommandContext& rCtx)
 	{
@@ -47,56 +1151,6 @@ namespace
 		return retVal;
 	}
 
-	bool cmdReveal(CommandContext& rCtx)
-	{
-		bool retVal = false;
-		if (!rCtx.args.empty() && rCtx.actor.getLocation())
-		{
-			std::string sound = rCtx.get("sound", rCtx.actor.props.get("soundReveal", ""));
-			bool reversible = rCtx.get("reversible", "true") != "false";
-			std::string ifVisible = rCtx.get("ifVisible", "");
-			bool anyRevealed = false;
-			for (const std::string& rTargetName : rCtx.args)
-			{
-				observer_ptr<Glyph> pTarget = rCtx.actor.getLocation()->findActor(rTargetName);
-				if (pTarget)
-				{
-					bool canReveal = ifVisible.empty();
-					if (!canReveal)
-					{
-						canReveal = rCtx.visibleAtStart.find(ifVisible) != rCtx.visibleAtStart.end();
-					}
-
-					if (canReveal)
-					{
-						bool targetHidden = pTarget->isHidden();
-						if (!reversible)
-						{
-							if (targetHidden)
-							{
-								pTarget->setHidden(false);
-								rCtx.actor.props.setBool(rTargetName + "Revealed", true);
-								rCtx.actor.onPlace();
-								anyRevealed = true;
-							}
-						}
-						else
-						{
-							pTarget->setHidden(!targetHidden);
-							rCtx.actor.props.setBool(rTargetName + "Revealed", targetHidden);
-							rCtx.actor.onPlace();
-							anyRevealed = true;
-						}
-					}
-				}
-			}
-			if (anyRevealed && !sound.empty())
-				AudioEngine::instance().playSfx(sound);
-			retVal = anyRevealed;
-		}
-		return retVal;
-	}
-
 	bool cmdMoveRelative(CommandContext& rCtx)
 	{
 		bool retVal = false;
@@ -106,21 +1160,22 @@ namespace
 			{
 				f32 deltaX = std::stof(rCtx.args[0]);
 				f32 deltaY = std::stof(rCtx.args[1]);
-				bool reversible = rCtx.get("reversible", "true") != "false";
+				bool reversible = rCtx.get("reversible", "false") == "true";
 				bool moved = rCtx.actor.props.getBool("moved", false);
-				bool shouldMove = reversible || !moved;
+				bool shouldMove = true;
 
 				if (shouldMove)
 				{
 					f32Point target = rCtx.actor.getPos();
-					if (reversible && moved)
-						target = rCtx.actor.getOrgPos();
-					else
+					if (reversible)
 					{
-						if (reversible)
+						if (moved)
 							target = rCtx.actor.getOrgPos();
-						target += f32Point(deltaX, deltaY);
+						else
+							target = rCtx.actor.getOrgPos() + f32Point(deltaX, deltaY);
 					}
+					else
+						target = rCtx.actor.getPos() + f32Point(deltaX, deltaY);
 
 					f32Point start = rCtx.actor.getPos();
 					f32Point distance = target - start;
@@ -139,6 +1194,102 @@ namespace
 			} catch (...)
 			{
 				retVal = false;
+			}
+		}
+		return retVal;
+	}
+
+	bool cmdMove(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		if (rCtx.args.size() >= 2)
+		{
+			try
+			{
+				f32 x = std::stof(rCtx.args[0]);
+				f32 y = std::stof(rCtx.args[1]);
+				f32Point target(x, y);
+				f32Point start = rCtx.actor.getPos();
+				f32Point distance = target - start;
+				f32 moveDistance = std::sqrt(distance.x * distance.x + distance.y * distance.y);
+				f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
+				f32 duration = rCtx.getFloat("time", moveDistance / std::max(moveSpeed, 1.0f));
+				std::string easing = rCtx.get("ease", "linear");
+				std::string sound = rCtx.get("sound", "");
+
+				rCtx.actor.animateTo(target, duration, easing);
+				if (!sound.empty())
+					AudioEngine::instance().playSfx(sound);
+				retVal = true;
+			} catch (const std::exception&)
+			{
+				retVal = false;
+			}
+		}
+		return retVal;
+	}
+
+	bool cmdResize(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		if (rCtx.args.size() >= 2)
+		{
+			try
+			{
+				f32 w = std::stof(rCtx.args[0]);
+				f32 h = std::stof(rCtx.args[1]);
+				rCtx.actor.setSize(w, h);
+				retVal = true;
+			} catch (...)
+			{
+				retVal = false;
+			}
+		}
+		return retVal;
+	}
+
+	bool cmdAccept(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		observer_ptr<Glyph> pAccepted = nullptr;
+		bool hasTarget = !rCtx.args.empty();
+		if (hasTarget)
+		{
+			std::string target = toLower(rCtx.args[0]);
+			if (target == "dropped")
+				pAccepted = rCtx.pDroppedActor;
+			else if (target == "all")
+			{
+				std::cerr << "[Commands] Script parse error: 'accept all' is deprecated. Use 'accept dropped' or a glyph name." << std::endl;
+			}
+			else if (rCtx.actor.getLocation())
+				pAccepted = rCtx.actor.getLocation()->findActor(rCtx.args[0]);
+		}
+		else
+			std::cerr << "[Commands] Script parse error: accept requires a target glyph argument." << std::endl;
+
+		if (pAccepted && pAccepted != &rCtx.actor)
+		{
+			observer_ptr<Location> pTargetLoc = rCtx.actor.getLocation();
+			if (pTargetLoc && !rCtx.actor.isDescendantOf(pAccepted))
+			{
+				bool reposition = rCtx.get("reposition", "true") == "true";
+				bool resize = rCtx.get("resize", "false") == "true";
+				f32Point targetWorldPos = rCtx.actor.getWorldPos();
+				f32 targetWidth = rCtx.actor.getWidth();
+				f32 targetHeight = rCtx.actor.getHeight();
+
+				pTargetLoc->takeActor(pAccepted);
+				retVal = pTargetLoc->reparentActor(pAccepted, &rCtx.actor);
+				if (retVal)
+				{
+					pAccepted->props.set("container", rCtx.actor.getName());
+					pAccepted->props.set("location", pTargetLoc->getName());
+					if (reposition)
+						pAccepted->setWorldPos(targetWorldPos);
+					if (resize)
+						pAccepted->setSize(targetWidth, targetHeight);
+				}
 			}
 		}
 		return retVal;
@@ -164,7 +1315,139 @@ namespace
 		}
 		return retVal;
 	}
+
+	bool cmdPlayTheme(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		if (!rCtx.args.empty())
+		{
+			std::string themeName = rCtx.args[0];
+			i32 loopCount = -1;
+			if (rCtx.args.size() >= 2)
+			{
+				try
+				{
+					loopCount = std::stoi(rCtx.args[1]);
+				} catch (const std::exception&)
+				{
+					loopCount = -1;
+				}
+			}
+			AudioEngine::instance().playTheme(themeName, loopCount);
+			retVal = true;
+		}
+		return retVal;
+	}
+
+	bool cmdShowNote(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		std::vector<std::string> notes;
+		std::string rawContent;
+		for (usize i = 0; i < rCtx.args.size(); ++i)
+		{
+			if (!rawContent.empty())
+				rawContent += " ";
+			rawContent += rCtx.args[i];
+		}
+
+		rawContent = trim(rawContent);
+		std::string unescaped = unescapeScriptString(stripQuotes(rawContent));
+		std::string trimmed = trim(unescaped);
+		if (!trimmed.empty())
+		{
+			std::vector<std::string> words = splitTokensPreservingQuotes(trimmed);
+			std::string textAccumulator;
+			for (usize i = 0; i < words.size(); ++i)
+			{
+				std::string word = stripQuotes(words[i]);
+				word = unescapeScriptString(word);
+				if (word.size() > 1 && word[0] == '%')
+				{
+					if (!textAccumulator.empty())
+					{
+						notes.push_back("#" + textAccumulator + "#");
+						textAccumulator.clear();
+					}
+					notes.push_back(word.substr(1));
+				}
+				else
+				{
+					if (!textAccumulator.empty())
+						textAccumulator += " ";
+					textAccumulator += word;
+				}
+			}
+
+			if (!textAccumulator.empty())
+				notes.push_back("#" + textAccumulator + "#");
+		}
+
+		if (!notes.empty())
+		{
+			f32 duration = rCtx.getFloat("time", 0.0f);
+			rCtx.world.showNoteBubble(&rCtx.actor, notes, duration);
+			retVal = true;
+		}
+		return retVal;
+	}
+
+	bool cmdLog(CommandContext& rCtx)
+	{
+		bool retVal = true;
+		std::string message;
+		for (usize i = 0; i < rCtx.args.size(); ++i)
+		{
+			if (!message.empty())
+				message += " ";
+			message += unescapeScriptString(rCtx.args[i]);
+		}
+		std::cout << "[Script] " << message << std::endl;
+		return retVal;
+	}
 } // namespace
+
+std::string unformatCode(const std::string& rScript)
+{
+	std::string retVal;
+	std::vector<std::string> statements = splitScriptStatements(rScript);
+	for (usize i = 0; i < statements.size(); ++i)
+	{
+		if (!retVal.empty())
+			retVal += " ";
+		retVal += trim(statements[i]);
+		retVal += ";";
+	}
+	return retVal;
+}
+
+std::string formatCode(const std::string& rScript)
+{
+	std::string retVal;
+	std::vector<std::string> statements = splitScriptStatements(rScript);
+	i32 indent = 0;
+	for (usize i = 0; i < statements.size(); ++i)
+	{
+		std::string line = trim(statements[i]);
+		bool dedentBefore = startsWithKeyword(line, "elseif") || startsWithKeyword(line, "else") || startsWithKeyword(line, "endif") ||
+		                    startsWithKeyword(line, "endwhile");
+		if (dedentBefore)
+			indent = std::max(0, indent - 1);
+
+		for (i32 j = 0; j < indent; ++j)
+			retVal += "\t";
+		retVal += line;
+		retVal += ";";
+		if (i + 1 < statements.size())
+			retVal += "\n";
+
+		bool indentAfter = startsWithKeyword(line, "if") || startsWithKeyword(line, "while") || startsWithKeyword(line, "elseif") ||
+		                   startsWithKeyword(line, "else");
+		if (indentAfter)
+			++indent;
+	}
+	return retVal;
+}
 
 CommandRegistry& CommandRegistry::instance()
 {
@@ -182,53 +1465,24 @@ bool CommandRegistry::hasCommand(const std::string& rName) const
 	return commands.find(rName) != commands.end();
 }
 
-bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, Glyph& rActor, i32 numTaps) const
+bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, Glyph& rActor, i32 numTaps, observer_ptr<Glyph> pDroppedActor) const
 {
 	bool anyExecuted = false;
-	std::unordered_set<std::string> visibleAtStart;
-	if (rActor.getLocation())
-	{
-		for (observer_ptr<Glyph> pActor : rActor.getLocation()->getAllActors())
+	auto invokeCommand = [this, &rWorld, numTaps, pDroppedActor](Glyph& rTargetActor, const std::string& rCommandName, const std::vector<std::string>& rArgs,
+	                         const std::unordered_map<std::string, std::string>& rKwargs) {
+		bool retVal = false;
+		std::string lowered = toLower(rCommandName);
+		auto it = commands.find(lowered);
+		if (it != commands.end())
 		{
-			if (pActor && !pActor->isHidden())
-			{
-				visibleAtStart.insert(pActor->getId());
-				visibleAtStart.insert(pActor->getName());
-			}
+			CommandContext ctx{ rWorld, rTargetActor, rArgs, rKwargs, numTaps, pDroppedActor };
+			retVal = it->second(ctx);
 		}
-	}
-	std::stringstream ss(rCommandLine);
-	std::string segment;
-	while (std::getline(ss, segment, ';'))
-	{
-		segment = trim(segment);
-		if (!segment.empty())
-		{
-			std::stringstream cmdStream(segment);
-			std::string cmdName;
-			cmdStream >> cmdName;
-			if (!cmdName.empty())
-			{
-				auto it = commands.find(cmdName);
-				if (it != commands.end())
-				{
-					CommandContext ctx{ rWorld, rActor, {}, {}, numTaps, visibleAtStart };
-					std::string token;
-					while (cmdStream >> token)
-					{
-						usize eqPos = token.find('=');
-						if (eqPos != std::string::npos && eqPos > 0)
-							ctx.kwargs[token.substr(0, eqPos)] = token.substr(eqPos + 1);
-						else
-							ctx.args.push_back(token);
-					}
+		return retVal;
+	};
 
-					if (it->second(ctx))
-						anyExecuted = true;
-				}
-			}
-		}
-	}
+	MiniInterpreter interpreter{ rWorld, rActor, pDroppedActor, numTaps, invokeCommand, {} };
+	anyExecuted = interpreter.execute(rCommandLine);
 	return anyExecuted;
 }
 
@@ -237,9 +1491,13 @@ void CommandRegistry::registerDefaultCommands()
 	registerCommand("relocate", cmdRelocate);
 	registerCommand("go", cmdRelocate);
 	registerCommand("load", cmdLoad);
-	registerCommand("reveal", cmdReveal);
-	registerCommand("reveal_sync", cmdReveal);
 	registerCommand("toggle", cmdToggle);
 	registerCommand("moverelative", cmdMoveRelative);
+	registerCommand("move", cmdMove);
+	registerCommand("resize", cmdResize);
+	registerCommand("accept", cmdAccept);
 	registerCommand("play", cmdPlay);
+	registerCommand("playtheme", cmdPlayTheme);
+	registerCommand("shownote", cmdShowNote);
+	registerCommand("log", cmdLog);
 }

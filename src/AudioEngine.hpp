@@ -23,7 +23,7 @@ struct AudioEngine
 	void setGameAssetsRoot(const std::string& rRoot);
 	void setCurrentGame(const std::string& rGame);
 	void playSfx(const std::string& rName, f32 volume = 1.0f);
-	void playTheme(const std::string& rName, f32 volume = 0.6f);
+	void playTheme(const std::string& rName, i32 loopCount = -1, f32 volume = 0.6f);
 	void stopTheme();
 
 	void toggleSound();

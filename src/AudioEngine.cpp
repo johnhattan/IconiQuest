@@ -171,7 +171,7 @@ void AudioEngine::playSfx(const std::string& rName, f32 volume)
 	}
 }
 
-void AudioEngine::playTheme(const std::string& rName, f32 volume)
+void AudioEngine::playTheme(const std::string& rName, i32 loopCount, f32 volume)
 {
 	if (_musicEnabled && _pImpl->initialized && !rName.empty())
 	{
@@ -211,7 +211,10 @@ void AudioEngine::playTheme(const std::string& rName, f32 volume)
 						else
 						{
 							MIX_SetTrackGain(pTrack, volume);
-							MIX_SetTrackLoops(pTrack, -1);
+							i32 loops = loopCount;
+							if (loops < -1)
+								loops = -1;
+							MIX_SetTrackLoops(pTrack, loops);
 							if (MIX_PlayTrack(pTrack, 0))
 							{
 								_pImpl->pThemeTrack = pTrack;

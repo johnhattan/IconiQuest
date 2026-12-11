@@ -225,43 +225,6 @@ std::string Glyph::getActiveGlyph() const
 	return retVal;
 }
 
-static bool iequals(const std::string& a, const std::string& b)
-{
-	bool retVal = true;
-	if (a.size() != b.size())
-		retVal = false;
-	else
-	{
-		for (uindex i = 0; (i < a.size()) && retVal; ++i)
-			if (std::tolower((unsigned char)a[i]) != std::tolower((unsigned char)b[i]))
-				retVal = false;
-	}
-	return retVal;
-}
-
-std::vector<std::string> Glyph::getRevealActors() const
-{
-	return props.getList("revealActor");
-}
-
-std::vector<std::string> Glyph::getRevealActorsSync() const
-{
-	return props.getList("revealActorSync");
-}
-
-std::vector<std::string> Glyph::getAllRevealTargets() const
-{
-	std::vector<std::string> all = getRevealActors();
-	std::vector<std::string> sync = getRevealActorsSync();
-	all.insert(all.end(), sync.begin(), sync.end());
-	return all;
-}
-
-bool Glyph::isRevealer() const
-{
-	return !getAllRevealTargets().empty();
-}
-
 f32 Glyph::getRotation() const
 {
 	return props.getFloat("glyphRotation", 0.0f);
@@ -278,85 +241,8 @@ bool Glyph::isFlipVert() const
 }
 
 void Glyph::onPlace()
-{ // 1. Reveal targets update
-	std::vector<std::string> allReveals = getAllRevealTargets();
-	if (!allReveals.empty() && pLocation)
-	{
-		float xDelta = props.getFloat("revealDeltaX", 0.0f);
-		float yDelta = props.getFloat("revealDeltaY", 0.0f);
-		bool revealerHide = props.getBool("revealerHide", false);
-
-		bool anyRevealed = false;
-
-		for (const auto& targetName : allReveals)
-		{
-			bool isRev = props.getBool(targetName + "Revealed", false);
-			if (isRev)
-				anyRevealed = true;
-
-			// Check if all revealers in this location targeting targetName have revealed it
-			bool isAllRevealed = true;
-			std::vector<observer_ptr<Glyph>> actors = pLocation->getAllActors();
-			for (uindex i = 0; (i < actors.size()) && isAllRevealed; ++i)
-			{
-				observer_ptr<Glyph> otherActor = actors[i];
-				if (otherActor)
-				{
-					const auto& otherTargets = otherActor->getAllRevealTargets();
-					for (uindex j = 0; (j < otherTargets.size()) && isAllRevealed; ++j)
-					{
-						const auto& otherTarget = otherTargets[j];
-						if (iequals(otherTarget, targetName))
-						{
-							if (!otherActor->props.getBool(otherTarget + "Revealed", false))
-								isAllRevealed = false;
-						}
-					}
-				}
-			}
-
-			observer_ptr<Glyph> pTarget = pLocation->findActor(targetName);
-			if (pTarget)
-			{
-				observer_ptr<World> world = pLocation->getWorld();
-				if (!world || !world->isItemInInventory(pTarget.get()))
-				{
-					pTarget->setHidden(!isAllRevealed);
-					if (isAllRevealed)
-					{
-						f32 parentDeltaX = pTarget->props.getFloat("parentRevealDeltaX", 0.0f);
-						f32 parentDeltaY = pTarget->props.getFloat("parentRevealDeltaY", 0.0f);
-						if (pTarget->props.has("parentRevealDeltaX") || pTarget->props.has("parentRevealDeltaY"))
-						{
-							f32Point revealedPos = getWorldPos() + f32Point(parentDeltaX, parentDeltaY);
-							pTarget->setWorldPos(revealedPos);
-						}
-					}
-				}
-			}
-		}
-
-		// Apply revealer motion (revealDeltaX / revealDeltaY)
-		if (xDelta != 0.0f || yDelta != 0.0f)
-		{
-			f32Point targetPos = anyRevealed ? f32Point{ bounds.x + xDelta, bounds.y + yDelta } : bounds.getPosition();
-			f32 revealTime = props.getFloat("revealTime", 0.0f);
-			std::string revealEasing = props.get("revealEasing", "linear");
-
-			if (revealTime > 0.0f)
-				animateTo(targetPos, revealTime, revealEasing);
-			else
-				setPos(targetPos);
-		}
-
-		// Apply revealerHide
-		if (revealerHide)
-			setHidden(anyRevealed);
-
-		props.setBool("revealed", anyRevealed); // Mark revealer itself as revealed for glyphRevealed
-	}
-
-	// 2. Check position offsets from mover (moveDeltaX / moveDeltaY)
+{
+	// Check position offsets from mover (moveDeltaX / moveDeltaY)
 	std::vector<std::string> dx = props.getList("moveDeltaX");
 	std::vector<std::string> dy = props.getList("moveDeltaY");
 	if (!dx.empty() && !dy.empty())
@@ -426,100 +312,6 @@ bool Glyph::onTap(i32 numTaps)
 						AudioEngine::instance().playSfx(snd);
 					pWorld->switchGame(mapName, time, easing);
 					retVal = true;
-				}
-			}
-
-			if (!retVal)
-			{ // 3. Revealer check
-				std::vector<std::string> reveals = getRevealActors();
-				std::vector<std::string> revealsSync = getRevealActorsSync();
-				if (!reveals.empty() || !revealsSync.empty())
-				{
-					std::string trigger = props.get("revealTrigger");
-					bool canReveal = trigger.empty() || props.getBool("revealTriggered", false);
-
-					if (canReveal)
-					{
-						bool changed = false;
-						if (props.getBool("toggleReveal", false))
-						{
-							for (const auto& targetName : reveals)
-							{
-								std::string key = targetName + "Revealed";
-								bool currentlyRevealed = props.getBool(key, false);
-								props.setBool(key, !currentlyRevealed);
-								props.setBool("toggled", !currentlyRevealed);
-								changed = true;
-							}
-						}
-						else
-						{ // Non-sync: reveals all listed actors
-							bool revealLoop = props.getBool("revealLoop", true);
-							if (!reveals.empty())
-							{
-								for (const auto& targetName : reveals)
-								{
-									std::string key = targetName + "Revealed";
-									bool cur = props.getBool(key, false);
-									if (!cur || revealLoop)
-									{
-										props.flipBool(key, false);
-										props.setBool("toggled", props.getBool(key, false));
-										changed = true;
-									}
-								}
-							}
-
-							// Sync reveals
-							if (!revealsSync.empty())
-							{
-								if (revealLoop)
-								{
-									bool stateFirst = props.getBool(revealsSync[0] + "Revealed", false);
-									for (uindex i = 1; i < revealsSync.size() && !changed; ++i)
-									{
-										const auto& targetName = revealsSync[i];
-										if (props.getBool(targetName + "Revealed", false) != stateFirst)
-										{
-											props.flipBool(targetName + "Revealed", false);
-											changed = true;
-										}
-									}
-									if (!changed)
-									{
-										props.flipBool(revealsSync[0] + "Revealed", false);
-										changed = true;
-									}
-								}
-								else
-								{
-									for (uindex i = 0; i < revealsSync.size() && !changed; ++i)
-									{
-										const auto& targetName = revealsSync[i];
-										if (!props.getBool(targetName + "Revealed", false))
-										{
-											props.setBool(targetName + "Revealed", true);
-											changed = true;
-										}
-									}
-								}
-							}
-						}
-
-						if (changed)
-						{
-							std::string snd = props.get("soundReveal");
-							if (!snd.empty())
-								AudioEngine::instance().playSfx(snd);
-							bool anyTargetRevealed = false;
-							for (const auto& targetName : reveals)
-								if (props.getBool(targetName + "Revealed", false))
-									anyTargetRevealed = true;
-							props.setBool("revealed", anyTargetRevealed);
-							onPlace();
-							retVal = true;
-						}
-					}
 				}
 			}
 
@@ -597,117 +389,45 @@ bool Glyph::onTap(i32 numTaps)
 bool Glyph::onDrop(observer_ptr<Glyph> pDroppedActor)
 {
 	bool retVal = false;
-	if (pDroppedActor && (pDroppedActor != this) && pLocation)
-	{
-		std::string trigger = props.get("revealTrigger");
-		if (!trigger.empty() && pDroppedActor->getName() == trigger)
-		{
-			props.setBool("revealTriggered", true);
-			bool keepDroppedActor = props.getBool("revealTriggerKeep", false);
-			if (keepDroppedActor)
-			{
-				observer_ptr<Location> pOldLocation = pDroppedActor->getLocation();
-				pLocation->takeActor(pDroppedActor);
-				pLocation->reparentActor(pDroppedActor, this);
-				pDroppedActor->setWorldPos(getWorldPos());
-				pDroppedActor->setHidden(true);
-				pDroppedActor->props.set("container", getName());
-				pDroppedActor->props.set("location", pLocation->getName());
-				props.setBool(pDroppedActor->getName() + "Revealed", false);
-				props.setBool("toggled", true);
-				for (const std::string& rTargetName : pDroppedActor->getAllRevealTargets())
-				{
-					observer_ptr<Glyph> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
-					if (pTarget)
-					{
-						f32Point droppedWorldPos = pDroppedActor->getWorldPos();
-						f32Point targetWorldPos = pTarget->getWorldPos();
-						pLocation->takeActor(pTarget);
-						f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-						    targetWorldPos.x - droppedWorldPos.x);
-						f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-						    targetWorldPos.y - droppedWorldPos.y);
-						f32Point revealOffset(targetDeltaX, targetDeltaY);
-						pTarget->props.setFloat("parentRevealDeltaX", revealOffset.x);
-						pTarget->props.setFloat("parentRevealDeltaY", revealOffset.y);
-						pTarget->setWorldPos(droppedWorldPos);
-						pTarget->setHidden(true);
-						pTarget->props.set("container", pDroppedActor->getName());
-						pTarget->props.set("location", pLocation->getName());
-					}
-				}
-				onPlace();
-			}
-			else
-			{
-				pDroppedActor->setHidden(true);
-				pDroppedActor->props.set("container", "consumed");
-				pDroppedActor->props.set("location", "");
-				if (pDroppedActor->getLocation())
-					pDroppedActor->getLocation()->removeActor(pDroppedActor);
-				pDroppedActor->setLocation(nullptr);
-			}
-			if (!keepDroppedActor)
-				onTap(1);
-			retVal = true;
-		}
+	bool canProcessDrop = pDroppedActor && (pDroppedActor != this) && pLocation;
 
-		if (!retVal)
-		{ // Toggle trigger check
-			std::vector<std::string> toggleTriggers = props.getList("toggleTrigger");
-			for (uindex i = 0; i < toggleTriggers.size(); ++i)
+	if (canProcessDrop && props.has("onDropped") && pLocation->getWorld())
+	{
+		retVal = CommandRegistry::instance().execute(props.get("onDropped"), *pLocation->getWorld(), *this, 1, pDroppedActor);
+	}
+
+	if (!retVal && canProcessDrop)
+	{
+		std::vector<std::string> toggleTriggers = props.getList("toggleTrigger");
+		for (uindex i = 0; i < toggleTriggers.size(); ++i)
+		{
+			const auto& trig = toggleTriggers[i];
+			if (pDroppedActor->getName() == trig)
 			{
-				const auto& trig = toggleTriggers[i];
-				if (pDroppedActor->getName() == trig)
+				props.setBool("toggleTriggered", true);
+				bool keepDroppedActor = props.getBool("toggleTriggerKeep", false);
+				if (keepDroppedActor)
 				{
-					props.setBool("toggleTriggered", true);
-					bool keepDroppedActor = props.getBool("toggleTriggerKeep", false);
-					if (keepDroppedActor)
-					{
-						observer_ptr<Location> pOldLocation = pDroppedActor->getLocation();
-						pLocation->takeActor(pDroppedActor);
-						pLocation->reparentActor(pDroppedActor, this);
-						pDroppedActor->setWorldPos(getWorldPos());
-						pDroppedActor->setHidden(true);
-						pDroppedActor->props.set("container", getName());
-						pDroppedActor->props.set("location", pLocation->getName());
-						props.setBool(pDroppedActor->getName() + "Revealed", false);
-						props.setBool("toggled", true);
-						for (const std::string& rTargetName : pDroppedActor->getAllRevealTargets())
-						{
-							observer_ptr<Glyph> pTarget = pOldLocation ? pOldLocation->findActor(rTargetName) : nullptr;
-							if (pTarget)
-							{
-								f32Point droppedWorldPos = pDroppedActor->getWorldPos();
-								f32Point targetWorldPos = pTarget->getWorldPos();
-								pLocation->takeActor(pTarget);
-								f32 targetDeltaX = pDroppedActor->props.getFloat("revealTargetDeltaX:" + rTargetName,
-								    targetWorldPos.x - droppedWorldPos.x);
-								f32 targetDeltaY = pDroppedActor->props.getFloat("revealTargetDeltaY:" + rTargetName,
-								    targetWorldPos.y - droppedWorldPos.y);
-								pTarget->props.setFloat("parentRevealDeltaX", targetDeltaX);
-								pTarget->props.setFloat("parentRevealDeltaY", targetDeltaY);
-								pTarget->setWorldPos(droppedWorldPos);
-								pTarget->setHidden(true);
-								pTarget->props.set("container", pDroppedActor->getName());
-								pTarget->props.set("location", pLocation->getName());
-							}
-						}
-						onPlace();
-					}
-					else
-					{
-						pDroppedActor->setHidden(true);
-						pDroppedActor->props.set("container", "consumed");
-						pDroppedActor->props.set("location", "");
-						if (pDroppedActor->getLocation())
-							pDroppedActor->getLocation()->removeActor(pDroppedActor);
-						pDroppedActor->setLocation(nullptr);
-					}
-					if (!keepDroppedActor)
-						onTap(1);
-					retVal = true;
+					pLocation->takeActor(pDroppedActor);
+					pLocation->reparentActor(pDroppedActor, this);
+					pDroppedActor->setWorldPos(getWorldPos());
+					pDroppedActor->setHidden(true);
+					pDroppedActor->props.set("container", getName());
+					pDroppedActor->props.set("location", pLocation->getName());
+					props.setBool("toggled", true);
+					onPlace();
 				}
+				else
+				{
+					pDroppedActor->setHidden(true);
+					pDroppedActor->props.set("container", "consumed");
+					pDroppedActor->props.set("location", "");
+					if (pDroppedActor->getLocation())
+						pDroppedActor->getLocation()->removeActor(pDroppedActor);
+					pDroppedActor->setLocation(nullptr);
+					onTap(1);
+				}
+				retVal = true;
 			}
 		}
 	}

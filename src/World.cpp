@@ -28,7 +28,7 @@ namespace
 			{
 				std::string targetName;
 				segStream >> targetName;
-				bool targetMatch = targetName.empty() || targetName == "all" || targetName == rDroppedName;
+				bool targetMatch = targetName.empty() || targetName == "dropped" || targetName == rDroppedName;
 				bool resize = false;
 				std::string token;
 				while (segStream >> token)
@@ -44,6 +44,32 @@ namespace
 				}
 			}
 		}
+		return retVal;
+	}
+
+	std::string getPodSlotDropHandler(const Pod::Slot& rSlot)
+	{
+		std::string retVal = rSlot.props.get("onDropped");
+		if (retVal.empty())
+			retVal = rSlot.props.get("onDrop");
+		return retVal;
+	}
+
+	void executeLocationHandler(World& rWorld, Location& rLocation, const std::string& rPropName)
+	{
+		std::string handler = rLocation.props.get(rPropName);
+		if (!handler.empty())
+		{
+			Glyph locationContext("__location__", &rLocation, f32Point(0.0f, 0.0f), f32Size(48.0f, 48.0f));
+			CommandRegistry::instance().execute(handler, rWorld, locationContext, 1);
+		}
+	}
+
+	bool executeGlyphHandler(World& rWorld, Glyph& rGlyph, const std::string& rPropName)
+	{
+		bool retVal = false;
+		if (rGlyph.props.has(rPropName))
+			retVal = CommandRegistry::instance().execute(rGlyph.props.get(rPropName), rWorld, rGlyph, 1);
 		return retVal;
 	}
 } // namespace
@@ -112,6 +138,8 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 			std::string enterSnd = currentLocation->props.get("soundEnter");
 			if (!enterSnd.empty())
 				AudioEngine::instance().playSfx(enterSnd);
+
+			executeLocationHandler(*this, *currentLocation, "onEnter");
 		}
 
 		// Trigger onPlace on all actors to set initial states
@@ -230,6 +258,8 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 		std::string enterSnd = loc->props.get("soundEnter");
 		if (!enterSnd.empty())
 			AudioEngine::instance().playSfx(enterSnd);
+
+		executeLocationHandler(*this, *loc, "onEnter");
 
 		for (observer_ptr<Glyph> a : loc->getAllActors())
 			if (a)
@@ -569,9 +599,9 @@ bool World::assignActorToPodSlot(const observer_ptr<Glyph> pActor, const std::st
 	if (pActor && pPod && pPod->definedInMap && slotIndex >= 0 && slotIndex < (i32)pPod->slots.size())
 	{
 		Pod::Slot& rSlot = pPod->slots[(uindex)slotIndex];
-		std::string onDrop = rSlot.props.get("onDrop");
-		PodAcceptConfig acceptCfg = parsePodAccept(onDrop, pActor->getName());
-		bool slotAccepts = onDrop.empty() || acceptCfg.matches;
+		std::string dropHandler = getPodSlotDropHandler(rSlot);
+		PodAcceptConfig acceptCfg = parsePodAccept(dropHandler, pActor->getName());
+		bool slotAccepts = dropHandler.empty() || acceptCfg.matches;
 		if (slotAccepts)
 		{
 			detachActorFromPod(pActor, true);
@@ -942,9 +972,7 @@ void World::handleMouseMove(const f32Point& rScreenPt)
 			draggedFromInventory = false; // Glyph is from room, not inventory
 			f32Point worldPt = camera.screenToWorld(clickStartPos);
 			dragOffset = actorBeingDragged->getWorldPos() - worldPt;
-			std::string dragSnd = actorBeingDragged->props.get("soundItemDrag");
-			if (!dragSnd.empty())
-				AudioEngine::instance().playSfx(dragSnd);
+			executeGlyphHandler(*this, *actorBeingDragged, "onDrag");
 		}
 	}
 
@@ -975,9 +1003,7 @@ void World::handleMouseMove(const f32Point& rScreenPt)
 
 				inventoryItems[clickedInventorySlot] = nullptr; // Remove from inventory slot
 
-				std::string dragSnd = item->props.get("soundItemDrag");
-				if (!dragSnd.empty())
-					AudioEngine::instance().playSfx(dragSnd);
+				executeGlyphHandler(*this, *item, "onDrag");
 			}
 			clickedInventorySlot = -1;
 		}
@@ -1189,10 +1215,10 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 							const Pod::Slot& rSlot = pInventoryPod->slots[targetSlot];
 							if (!rSlot.name.empty())
 								acceptedByName = rSlot.name;
-							std::string onDrop = rSlot.props.get("onDrop");
-							if (!onDrop.empty())
+							std::string dropHandler = getPodSlotDropHandler(rSlot);
+							if (!dropHandler.empty())
 							{
-								PodAcceptConfig acceptCfg = parsePodAccept(onDrop, dragged->getName());
+								PodAcceptConfig acceptCfg = parsePodAccept(dropHandler, dragged->getName());
 								slotAcceptsDrop = acceptCfg.matches;
 								slotResizeRequested = acceptCfg.resize;
 							}
@@ -1213,10 +1239,10 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 							const Pod::Slot& rSlot = pInventoryPod->slots[targetSlot];
 							if (!rSlot.name.empty())
 								acceptedByName = rSlot.name;
-							std::string onDrop = rSlot.props.get("onDrop");
-							if (!onDrop.empty())
+							std::string dropHandler = getPodSlotDropHandler(rSlot);
+							if (!dropHandler.empty())
 							{
-								PodAcceptConfig acceptCfg = parsePodAccept(onDrop, dragged->getName());
+								PodAcceptConfig acceptCfg = parsePodAccept(dropHandler, dragged->getName());
 								slotResizeRequested = acceptCfg.resize;
 							}
 						}
@@ -1240,17 +1266,6 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 						observer_ptr<Location> pDraggedLocation = dragged->getLocation();
 						if (pDraggedLocation)
 						{
-							for (const std::string& rTargetName : dragged->getAllRevealTargets())
-							{
-								observer_ptr<Glyph> pTarget = pDraggedLocation->findActor(rTargetName);
-								if (pTarget)
-								{
-									pTarget->props.set("container", dragged->getName());
-									pTarget->props.set("location", "inventory");
-									pTarget->setHidden(true);
-								}
-							}
-
 							dragged->props.setBool("glyphWindupRevealed", false);
 							dragged->props.setBool("toggled", false);
 							dragged->setHidden(false);
@@ -1359,17 +1374,28 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 				}
 			}
 			inventoryDragInProgress = false;
+
+			executeGlyphHandler(*this, *dragged, "onDrop");
 		}
 		else if (!retVal && !podCapturedOnDown && !podCapturedOnUp && currentLocation && !camera.isTransitioning())
 		{ // Standard Tap / Click
-			observer_ptr<Glyph> closestActor = findActorAtPoint(rScreenPt);
-
-			if (closestActor)
+			bool noteVisible = noteAnchorActor && !activeNotes.empty();
+			if (noteVisible)
 			{
-				retVal = closestActor->onTap(numTaps);
+				hideNoteBubble();
+				retVal = true;
 			}
 			else
-				hideNoteBubble();
+			{
+				observer_ptr<Glyph> closestActor = findActorAtPoint(rScreenPt);
+
+				if (closestActor)
+				{
+					retVal = closestActor->onTap(numTaps);
+				}
+				else
+					hideNoteBubble();
+			}
 		}
 		podPointerCaptured = false;
 	}
@@ -1697,11 +1723,25 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 		{ // If we have text content, render it
 			f32 textPadding = 12.0f;
 			f32 maxWidth = 300.0f;
+			f32 glyphIconSize = 32.0f;
+			f32 glyphGap = 8.0f;
+			f32 textGlyphGap = 10.0f;
 
 			i32 textW = FontEngine::instance().getTextWidth(bubbleText);
 			i32 textH = FontEngine::instance().getTextHeight(bubbleText);
-			f32 bubbleW = std::min((f32)(textW + textPadding * 2.0f), maxWidth);
+			f32 glyphRowW = 0.0f;
+			f32 glyphRowH = 0.0f;
+			if (!glyphNotes.empty())
+			{
+				glyphRowW = glyphNotes.size() * glyphIconSize + (glyphNotes.size() - 1) * glyphGap;
+				glyphRowH = glyphIconSize;
+			}
+
+			f32 contentW = std::max((f32)textW, glyphRowW);
+			f32 bubbleW = std::min((f32)(contentW + textPadding * 2.0f), maxWidth);
 			f32 bubbleH = (f32)(textH + textPadding * 2.0f);
+			if (glyphRowH > 0.0f)
+				bubbleH += textGlyphGap + glyphRowH;
 
 			f32 bubbleX = anchorScreen.x - bubbleW * 0.5f;
 			f32 bubbleY = anchorScreen.y - (noteAnchorActor->getHeight() * camera.getScale() * 0.5f) - bubbleH - 12.0f;
@@ -1720,9 +1760,24 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 			    bubbleXPhys + textPadding * dpiScale,
 			    bubbleYPhys + textPadding * dpiScale,
 			    bubbleWPhys - textPadding * dpiScale * 2.0f,
-			    bubbleHPhys - textPadding * dpiScale * 2.0f);
+			    textH * dpiScale);
 			Color textColor(40, 40, 45, 255);
 			FontEngine::instance().renderText(pRenderer, bubbleText, textRect, textColor, true, dpiScale);
+
+			if (!glyphNotes.empty())
+			{
+				f32 glyphRowWPhys = glyphRowW * dpiScale;
+				f32 glyphIconSizePhys = glyphIconSize * dpiScale;
+				f32 glyphGapPhys = glyphGap * dpiScale;
+				f32 glyphYPhys = bubbleYPhys + textPadding * dpiScale + textH * dpiScale + textGlyphGap * dpiScale;
+				f32 glyphXPhys = bubbleXPhys + (bubbleWPhys - glyphRowWPhys) * 0.5f;
+				for (uindex i = 0; i < glyphNotes.size(); ++i)
+				{
+					f32 ix = glyphXPhys + i * (glyphIconSizePhys + glyphGapPhys);
+					f32Rectangle iconBounds(ix, glyphYPhys, glyphIconSizePhys, glyphIconSizePhys);
+					Glyph::renderCachedGlyph(glyphNotes[i], iconBounds);
+				}
+			}
 		}
 		else if (!glyphNotes.empty())
 		{ // Render glyphs with consistent rounded rectangle styling

@@ -49,6 +49,9 @@ namespace
 
 	void parseDropHandler(const std::string& rHandler, PropertyDictionary& rProps)
 	{
+		if (!rHandler.empty())
+			rProps.setOrg("onDrop", rHandler);
+
 		const auto& actions = splitActions(rHandler);
 		for (const auto& rAction : actions)
 		{

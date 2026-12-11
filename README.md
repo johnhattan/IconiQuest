@@ -89,13 +89,62 @@ Dependencies live under `lib/` as git submodules:
 ## Glyph Command Reference (`onTap`)
 
 `onTap` command strings support:
+- IQBAS-style mini-script syntax for control flow and assignments
 - Multiple commands separated by `;`
-- Positional args followed by optional `key=value` parameters
+- Multi-line mini-scripts with `IF/ELSEIF/ELSE/ENDIF` and `WHILE/ENDWHILE`
+- Positional args with optional option blocks for named parameters (`command args { key=value }`)
+- Optional command option blocks: `command arg1 arg2 { key=value key2=value2 }`
+- Local variables via assignment (`x = -100`) that exist only during the current script run
+- `nil` constant for unset-property checks (`if glyphMouse.pos == nil; ...; endif;`)
+- Assigning `nil` removes the property/local (`glyphMouse.pos = nil;`)
+- Property reads/writes through dotted references (`glyphBottle.visible`, `world.currentLocation`)
+- Dispatching commands to other glyphs (`glyphMouse.moveRelative -100 0`)
+- Scripts are embedded directly in XML handler attributes (`onTap`, `onDrag`, `onDrop`, `onDropped`, `onEnter`, `onExit`), not separate `.iqbas` files
+- Drag semantics: `onDrag` / `onDrop` run on the dragged glyph; `onDropped` runs on the target glyph that receives the drop
+- `rem` comments are supported as one-line script statements and ignored by the interpreter
+- `//` comments are not supported in IQBAS
+- Strict block parsing logs script errors for malformed `IF/ELSEIF/ELSE/ENDIF` and `WHILE/ENDWHILE` blocks
+
+Quick syntax reference:
+```txt
+rem assignment;
+x = 1
+glyphMouse.pos = nil
+
+rem conditionals;
+if glyphMouse.pos == nil;
+    glyphMouse.pos = 1;
+elseif glyphMouse.pos == 1;
+    glyphMouse.pos = 2;
+else;
+    glyphMouse.pos = nil;
+endif;
+
+rem loop;
+while i < 3;
+    i = i + 1;
+endwhile;
+
+rem command options;
+moverelative -100 50 { ease=backOut sound=sfxKey }
+rem inline key=value options are not valid;
+rem IQBAS string delimiters are single quotes only;
+log 'state=armed'
+rem this is invalid (double-quote delimiter): log "state=armed";
+```
 
 Examples:
 ```xml
-onTap="relocate part2 time=1 ease=backOut sound=sfxDoorOpen"
-onTap="moverelative -100 50 ease=backOut sound=sfxKey reversible=true; reveal key-skeleton reversible=false"
+onTap="relocate part2 { time=1 ease=backOut sound=sfxDoorOpen }"
+onTap="if key-skeleton.visible == false; moverelative -100 50 { ease=backOut sound=sfxKey }; key-skeleton.visible = true; endif;"
+onTap="x = -100; IF glyphBottle.visible != true; glyphBottle.key-checked = true; x = x - 50; ENDIF; glyphMouse.moveRelative x 0"
+onTap="if glyphMouse.pos == 1; log one; elseif glyphMouse.pos == 2; log two; else; log other; endif;"
+onTap="moverelative -100 50 { ease=backOut sound=sfxKey }"
+onTap="i = 0; WHILE i < 3; glyphMouse.moveRelative -20 0 { reversible=false }; i = i + 1; ENDWHILE"
+onDrag="play sfxKey"
+onDrop="play sfxKey"
+onDropped="if dropped.name == glyphWindup; play sfxClock; endif;"
+onDropped="accept dropped { resize=true reposition=true };"
 ```
 
 Commands:
@@ -103,25 +152,38 @@ Commands:
   - Params: `time=<seconds>`, `ease=<easingName>`, `sound=<sfxId>`
 - `load <gameName>`
   - Queues a world/game switch (for example `load mansion`)
-- `reveal <glyphName...>` (alias: `reveal_sync`)
-  - Params: `reversible=<true|false>`, `ifVisible=<glyphIdOrName>`, `sound=<sfxId>`
-  - Accepts one or more glyph names
 - `toggle`
   - Toggles the glyph’s `toggled` property
 - `moverelative <deltaX> <deltaY>`
-  - Params: `time=<seconds>`, `ease=<easingName>`, `sound=<sfxId>`, `reversible=<true|false>`
+  - Params: `time=<seconds>`, `ease=<easingName>`, `sound=<sfxId>`, `reversible=<true|false>` (default `false`, so movement accumulates from current position)
+- `move <x> <y>`
+  - Moves a glyph to an absolute local position
+  - Params: `time=<seconds>`, `ease=<easingName>`, `sound=<sfxId>`
+- `resize <width> <height>`
+  - Resizes a glyph immediately
+- `accept <targetGlyph>`
+  - Reparents the target glyph under the current target glyph during `onDropped`
+  - Options: `resize=<true|false>` (default `false`), `reposition=<true|false>` (default `true`)
+  - `accept all` is deprecated and rejected
+- `playTheme <themeId> [loopCount]`
+  - Starts background theme playback and replaces any currently playing theme
+  - `loopCount=-1` loops forever; large counts like `999` effectively play for a very long time
+- `log <text...>`
+  - Prints script debug text to the console
+- `showNote <note...>`
+  - Unquoted content is treated as one text note up to `;`
+  - Prefix a word with `%` to render that token as a glyph (for example `%glyphDoorNext`)
+  - Params: `time=<seconds>` (default `0`, which keeps the note visible until clicked)
 
-`onDrop` compatibility note:
-- `onDrop` is currently parsed for these patterns:
-  - `place <itemName> on <targetName>` (or `place <itemName> and <targetName>`) → sets `toggleTrigger=<itemName>` and `toggleTriggerKeep=true`
-  - `toggle` → sets `toggle=true`
-  - `load <gameName>` → sets `loadWorld=<gameName>`
-- When an `onDrop`/accept trigger keeps the dropped glyph, the dropped glyph is reparented under the accepting glyph.
-- Pod slot `onDrop="accept ..."` is honored when dropping into inventory slots/icons; accepted glyphs are tracked under the accepting slot in the tilde pod hierarchy.
+Pod slot accept note:
+- Pod slots honor `onDropped="accept dropped { ... }"` (fallback: `onDrop`) for inventory acceptance rules and optional resize behavior.
+
+Code formatting utilities:
+- `formatCode(script)` converts compact one-line IQBAS into multiline indented script text.
+- `unformatCode(script)` removes formatting and returns a single-line IQBAS string while preserving `rem` statements.
 
 Planned direction:
 - Additional handler hooks such as `onEnter`, `onExit`, `onDrag`, and expanded `onDrop` behavior are expected.
-- A generic command style (for example `play sfxDoorClose`) is planned to make audio triggering more flexible than fixed location attributes.
 
 Pod handler notes:
 - Pods can define `onPodOpen` and `onPodClose` attributes with normal command strings.

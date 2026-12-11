@@ -1745,14 +1745,9 @@ i32 main(i32 argc, char* argv[])
 										}
 										else
 										{
-											if (table->props.has("revealed") ||
-											    table->props.has("revealActor") ||
-											    table->props.has("revealActorSync") ||
-											    table->props.has("revealLoop") ||
-											    instructions->props.has("onTap") ||
-											    copyright->props.has("onTap"))
+											if (table->props.has("revealed"))
 											{
-												std::cerr << "[Test Error] onTap reveal state should not be derived while loading." << std::endl;
+												std::cerr << "[Test Error] Legacy reveal state should not be derived while loading." << std::endl;
 												retVal = 1;
 											}
 											else
@@ -1790,8 +1785,112 @@ i32 main(i32 argc, char* argv[])
 															}
 															else
 															{
-																std::cout << "[IconiQuest] Headless test passed: World currentLocation, moverelative, staged reveal, and nested actors are valid." << std::endl;
-																retVal = 0;
+																world.changeLocation("part1", 0.0f);
+																observer_ptr<Location> testLocation = world.findLocation("part1");
+																if (!testLocation)
+																{
+																	std::cerr << "[Test Error] Missing part1 location for interpreter test." << std::endl;
+																	retVal = 1;
+																}
+																else
+																{
+																	auto pMouse = std::make_unique<Glyph>("glyphMouse", testLocation, f32Point(300.0f, 300.0f), f32Size(48.0f, 48.0f));
+																	observer_ptr<Glyph> pMouseRaw = pMouse.get();
+																	testLocation->addActor(std::move(pMouse));
+
+																	auto pScriptRunner = std::make_unique<Glyph>("glyphScriptRunner", testLocation, f32Point(250.0f, 300.0f), f32Size(48.0f, 48.0f));
+																	observer_ptr<Glyph> pScriptRunnerRaw = pScriptRunner.get();
+																	pScriptRunnerRaw->props.set("onTap",
+																	    "rem basic local variable math and property checks;\n"
+																	    "x = -100\n"
+																	    "glyphMouse.visible = true\n"
+																	    "IF glyphMouse.pos == nil\n"
+																	    "\tglyphMouse.pos = 7\n"
+																	    "ENDIF\n"
+																	    "IF glyphMouse.visible == true\n"
+																	    "\tx = x - 50\n"
+																	    "ENDIF\n"
+																	    "glyphMouse.moveRelative x 0 { reversible=false ease=linear }");
+																	testLocation->addActor(std::move(pScriptRunner));
+
+																	pScriptRunnerRaw->onTap(1);
+																	AnimationManager::instance().update(1.0f);
+																	f32 expectedMouseX = pMouseRaw->getOrgPos().x - 150.0f;
+																	if (std::abs(pMouseRaw->getPos().x - expectedMouseX) > 0.01f ||
+																	    std::abs(pMouseRaw->getPos().y - pMouseRaw->getOrgPos().y) > 0.01f)
+																	{
+																		std::cerr << "[Test Error] Script interpreter should support locals, IF checks, and glyphName.command dispatch." << std::endl;
+																		retVal = 1;
+																	}
+																	else if (pMouseRaw->props.get("visible", "") != "true")
+																	{
+																		std::cerr << "[Test Error] Script property assignment should set glyph properties." << std::endl;
+																		retVal = 1;
+																	}
+																	else if (pMouseRaw->props.get("pos", "") != "7")
+																	{
+																		std::cerr << "[Test Error] Script nil comparisons should detect unset properties." << std::endl;
+																		retVal = 1;
+																	}
+																	else
+																	{
+																		auto pLegacySyntaxRunner = std::make_unique<Glyph>("glyphLegacySyntaxRunner", testLocation, f32Point(220.0f, 300.0f), f32Size(48.0f, 48.0f));
+																		observer_ptr<Glyph> pLegacySyntaxRunnerRaw = pLegacySyntaxRunner.get();
+																		pLegacySyntaxRunnerRaw->props.set("onTap", "glyphMouse.moveRelative -25 0 ease=linear");
+																		testLocation->addActor(std::move(pLegacySyntaxRunner));
+																		pLegacySyntaxRunnerRaw->onTap(1);
+																		AnimationManager::instance().update(1.0f);
+																		if (std::abs(pMouseRaw->getPos().x - expectedMouseX) > 0.01f ||
+																		    std::abs(pMouseRaw->getPos().y - pMouseRaw->getOrgPos().y) > 0.01f)
+																		{
+																			std::cerr << "[Test Error] Inline key=value command options should be rejected; use { key=value }." << std::endl;
+																			retVal = 1;
+																		}
+																		else
+																		{
+																			auto pDoubleQuoteRunner = std::make_unique<Glyph>("glyphDoubleQuoteRunner", testLocation, f32Point(210.0f, 300.0f), f32Size(48.0f, 48.0f));
+																			observer_ptr<Glyph> pDoubleQuoteRunnerRaw = pDoubleQuoteRunner.get();
+																			pDoubleQuoteRunnerRaw->props.set("onTap", "glyphMouse.testValue = \"bad\"");
+																			testLocation->addActor(std::move(pDoubleQuoteRunner));
+																			pDoubleQuoteRunnerRaw->onTap(1);
+																			if (pMouseRaw->props.has("testValue"))
+																			{
+																				std::cerr << "[Test Error] IQBAS should reject double-quote string delimiters; use single quotes." << std::endl;
+																				retVal = 1;
+																			}
+																			else
+																			{
+																				std::string compactScript = "if glyphMouse.pos == nil; glyphMouse.pos = 1; else; glyphMouse.pos = 2; endif;";
+																				std::string formattedScript = formatCode(compactScript);
+																				std::string unformattedScript = unformatCode(formattedScript);
+																				if (unformattedScript != compactScript)
+																				{
+																					std::cerr << "[Test Error] formatCode/unformatCode should preserve script structure." << std::endl;
+																					retVal = 1;
+																				}
+																				else
+																				{
+																					std::string remScript = "x = 1; rem this is a one-line comment; y = 2;";
+																					if (unformatCode(remScript) != "x = 1; rem this is a one-line comment; y = 2;")
+																					{
+																						std::cerr << "[Test Error] unformatCode should preserve rem statements." << std::endl;
+																						retVal = 1;
+																					}
+																					else if (formatCode(remScript).find("rem this is a one-line comment;") == std::string::npos)
+																					{
+																						std::cerr << "[Test Error] formatCode should preserve rem statements." << std::endl;
+																						retVal = 1;
+																					}
+																					else
+																					{
+																						std::cout << "[IconiQuest] Headless test passed: World currentLocation, moverelative, staged reveal, nested actors, and interpreter scripting are valid." << std::endl;
+																						retVal = 0;
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
 															}
 														}
 													}

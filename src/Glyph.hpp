@@ -3,7 +3,7 @@
  * Glyph
  *
  * Base runtime representation for an interactive map object.  Glyph owns or
- * carries transient size, position/property deltas, reveal/toggle behavior,
+ * carries transient size, position/property deltas, toggle behavior,
  * drag state, and glyph rendering information while Location owns lifetime.
  *
  * Virtual onPlace(), onTap(), and onDrop() hooks allow map behavior to be
@@ -74,11 +74,6 @@ struct Glyph
 	bool isDraggable() const;
 	bool isDrawBackground() const;
 	std::string getActiveGlyph() const;
-
-	std::vector<std::string> getRevealActors() const;
-	std::vector<std::string> getRevealActorsSync() const;
-	std::vector<std::string> getAllRevealTargets() const;
-	bool isRevealer() const;
 
 	f32 getRotation() const;
 	bool isFlipHoriz() const;
