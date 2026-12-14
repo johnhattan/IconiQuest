@@ -37,9 +37,8 @@ struct CommandContext
 
 using CommandFunc = std::function<bool(CommandContext&)>;
 
-class CommandRegistry
+struct CommandRegistry
 {
-public:
 	static CommandRegistry& instance();
 
 	void registerCommand(const std::string& rName, CommandFunc fn);
