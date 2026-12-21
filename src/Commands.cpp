@@ -1123,7 +1123,7 @@ namespace
 		}
 	};
 
-	bool cmdRelocate(CommandContext& rCtx)
+	bool cmdGo(CommandContext& rCtx)
 	{
 		bool retVal = false;
 		if (!rCtx.args.empty())
@@ -1258,10 +1258,6 @@ namespace
 			std::string target = toLower(rCtx.args[0]);
 			if (target == "dropped")
 				pAccepted = rCtx.pDroppedActor;
-			else if (target == "all")
-			{
-				std::cerr << "[Commands] Script parse error: 'accept all' is deprecated. Use 'accept dropped' or a glyph name." << std::endl;
-			}
 			else if (rCtx.actor.getLocation())
 				pAccepted = rCtx.actor.getLocation()->findActor(rCtx.args[0]);
 		}
@@ -1488,8 +1484,7 @@ bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, Gl
 
 void CommandRegistry::registerDefaultCommands()
 {
-	registerCommand("relocate", cmdRelocate);
-	registerCommand("go", cmdRelocate);
+	registerCommand("go", cmdGo);
 	registerCommand("load", cmdLoad);
 	registerCommand("toggle", cmdToggle);
 	registerCommand("moverelative", cmdMoveRelative);

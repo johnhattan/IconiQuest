@@ -66,7 +66,7 @@ Rules:
 - `IqXmlLoader::saveWorld()` serializes the in-memory `<game><world><location><item|glyph>` hierarchy to UTF-8 XML via `pugixml`.
 - Visibility uses `visible="false"` (default `visible="true"`), and `World::props["currentLocation"]` tracks the active/starting location.
 - `Location` and `Glyph` have an immutable `id` (initialized from `name` if omitted) and a mutable display `name`; lookups (`findLocation`, `findGlyph`) match `id` or `name`.
-- `CommandRegistry` (`src/Commands.hpp/.cpp`) maps string command names (`go`, `load`, `reveal`, `reveal_sync`, `toggle`, and game-specific commands) to C++ handlers.
+- `CommandRegistry` (`src/Commands.hpp/.cpp`) implements the **tilde-BASIC** interpreter and maps string command names (`go`, `relocate`, `load`, `reveal`, `reveal_sync`, `toggle`, and game-specific commands) to C++ handlers. Single-line scripts do not require a trailing semicolon (e.g., `play sfxBeep`).
 - Resolve assets from project-root `assets/<game>` before falling back to legacy backup locations, without assuming the working directory is the repo root.
 
 ### Rendering, camera, and editor UI

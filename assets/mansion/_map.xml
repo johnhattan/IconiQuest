@@ -17,17 +17,17 @@
 				<glyph name="glyphCorkscrew" x="63.9" y="106.8" w="120" h="120" visible="false" draggable="true" glyph="glyphCorkscrew" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part3 { time=1 sound=sfxDoorOpen }" />
+			 onTap="go part3 { time=1 sound=sfxDoorOpen }" />
 			<glyph name="glyphUmbrella" x="442.5" y="187.5" w="120" h="120" draggable="true" onTap="if glyphUmbrella.glyph == 'glyphUmbrella'; glyphUmbrella.glyph = glyphUmbrellaToggled; else; glyphUmbrella.glyph = 'glyphUmbrella'; endif;"
 				glyph="glyphUmbrella" toggle="true" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part1 { time=1 sound=sfxDoorOpen }" />
+			 onTap="go part1 { time=1 sound=sfxDoorOpen }" />
 		</location>
 		<location name="part3" x="7431.6" y="549.2" w="795" h="495" colorBackground="0x003300" onEnter = "play sfxDoorClose; playtheme sndThemeHall 999;">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part2 { time=1 sound=sfxDoorOpen }" />
+			 onTap="go part2 { time=1 sound=sfxDoorOpen }" />
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part4 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part4 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphBookshelf" x="372.5" y="472.5" w="120" h="120" glyph="glyphBookshelf"
 			onTap="shownote %glyphBook;"
 			onDropped="if dropped.name == glyphBook; play sfxBook; glyphBook.visible = false; glyph=glyphBookshelfToggled; endif;" />
@@ -69,13 +69,13 @@
 				<glyph name="glyphNote" x="73.5" y="-111" w="120" h="120" glyph="glyphNote" note="glyphBottle" note1="glyphCorkscrew" note2="glyphGlassToggled" note3="glyphSmile" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate partWin { time=1 sound=sfxDoorOpen }" />
+			 onTap="go partWin { time=1 sound=sfxDoorOpen }" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part10 { time=1 }" />
+			 onTap="go part10 { time=1 }" />
 		</location>
 		<location name="partHidden" x="1509.1" y="90" w="795.9" h="472.4" soundThemeEnter="sndThemeHidden">
 			<glyph name="glyphDoorPrev" x="347" y="457.1" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part10 { time=1 }" />
+			 onTap="go part10 { time=1 }" />
 			<glyph name="glyphPerson" x="194.9" y="328.1" w="120" h="120" visible="false"
 				glyph="glyphPerson" hiddenUnlessActor="glyphLampToggled"
 			 note="glyphGunToggled" note1="glyphLamp" soundNote="sfxCryMan"
@@ -90,14 +90,14 @@
 		<location name="part10" x="1511.6" y="589.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
 			
-				onTap="relocate part11 { time=1.5 sound=sfxDoorOpen }" />
+				onTap="go part11 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part9 { time=1 }" />
+			 onTap="go part9 { time=1 }" />
 			<glyph name="glyphCurtain1" x="412.9" y="140.8" w="120" h="120" glyph="glyphCurtain"
 				onTap="if glyphDoor.visible == true; glyphDoor.visible = false; move 412.9 140.8 { time=0.75 }; else; glyphDoor.visible = true; move 442.9 140.8 { time=0.75 }; endif;">
 				<glyph name="glyphDoor" x="-60.8" y="0" w="120" h="120" glyph="glyphDoor"
 					glyphToggled="glyphDoorNext"
-					note="glyphKnife" onTap="relocate partHidden { time=1 }" toggle="true"
+					note="glyphKnife" onTap="go		 partHidden { time=1 }" toggle="true"
 					toggleLoop="false" toggleTrigger="glyphKnife" toggleTriggerKeep="true" />
 			</glyph>
 			<glyph name="glyphCurtain2" x="288.4" y="140.8" w="120" h="120" glyph="glyphCurtain"
@@ -122,14 +122,14 @@
 				</glyph>
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part10 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part10 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part8 { time=1 }" />
+			 onTap="go part8 { time=1 }" />
 		</location>
 		<location name="part8" x="3191.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
-			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev" onTap="relocate part7 { time=1 }" />
+			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev" onTap="go part7 { time=1 }" />
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part9 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part9 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphDresser" x="317.5" y="207.5" w="120" h="120" glyph="glyphDresser"
 			 onTap="if glyphCandle.visible == false; glyphCandle.visible = true; endif; if glyphGlass.visible == false; glyphGlass.visible = true; endif;">
 				<glyph name="glyphCandle" x="107.1" y="98.9" w="120" h="120" visible="false"
@@ -138,15 +138,15 @@
 					toggleTrigger="glyphMatchToggled" />
 				<glyph name="glyphGlass" x="-47.3" y="131.5" w="120" h="120" visible="false"
 					draggable="true" glyph="glyphGlass"
-					onTap="relocate *.partLose { time=0.5 }" soundToggle="sfxFill" toggle="true"
+					onTap="go *.partLose { time=0.5 }" soundToggle="sfxFill" toggle="true"
 					toggleLoop="false" toggleTrigger="glyphBottleToggled" />
 			</glyph>
 		</location>
 		<location name="part7" x="4031.6" y="559.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part8 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part8 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part6 { time=1 }" />
+			 onTap="go part6 { time=1 }" />
 			<glyph name="glyphMirror" x="339.6" y="440.8" w="120" h="120" visible="false"
 				glyph="glyphMirror" hiddenUnlessActor="inventory.glyphCandleToggled"
 			 onTap="if glyphKnife.visible == false; glyphKnife.visible = true; endif;">
@@ -157,7 +157,7 @@
 		<location name="part6" x="4911.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall"
 			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
-			 onTap="relocate part7 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part7 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphTable" x="325.3" y="310.4" w="120" h="120" glyph="glyphTable"
 			
 				onTap="if glyphBook.visible == true; glyphBook.visible = false; move 325.3 310.4; play sfxFurniture; else; glyphBook.visible = true; move 385.3 310.4; play sfxFurniture; endif;">
@@ -169,7 +169,7 @@
 				</glyph>
 			</glyph>
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" w="120" h="120" glyph="glyphDoorPrev"
-			 onTap="relocate part5 { time=1 }" />
+			 onTap="go part5 { time=1 }" />
 			<glyph name="glyphVase" x="320.7" y="190.8" w="120" h="120" glyph="glyphVase"
 			
 				onTap="if glyphBullet.visible == false; glyphBullet.visible = true; move 260.7 250.8 { time=1 }; play sfxVase; endif;">

@@ -15,10 +15,10 @@ Glyph::Glyph(const std::string& rName, observer_ptr<Location> pLocation, const f
     bounds(rPos, rSize)
 {
 	props.setOrg("name", rName);
-	props.setOrg("x", std::to_string(rPos.x));
-	props.setOrg("y", std::to_string(rPos.y));
-	props.setOrg("width", std::to_string(rSize.width));
-	props.setOrg("height", std::to_string(rSize.height));
+	props.setOrg("x", fmt::format("{}", rPos.x));
+	props.setOrg("y", fmt::format("{}", rPos.y));
+	props.setOrg("width", fmt::format("{}", rSize.width));
+	props.setOrg("height", fmt::format("{}", rSize.height));
 	if (pLocation)
 	{
 		props.setOrg("container", pLocation->getName());

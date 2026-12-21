@@ -191,8 +191,8 @@ void parseLocationNode(World& rWorld, pugi::xml_node locationNode)
 
 		copyNodeAttributes(locationNode, pLocation->props, { "name", "x", "y", "w", "h", "width", "height", "startup" });
 
-		pLocation->props.setOrg("x", std::to_string(locationX));
-		pLocation->props.setOrg("y", std::to_string(locationY));
+		pLocation->props.setOrg("x", fmt::format("{}", locationX));
+		pLocation->props.setOrg("y", fmt::format("{}", locationY));
 
 		const f32Point locationOrigin(locationX, locationY);
 		for (auto child : locationNode.children())
@@ -391,9 +391,7 @@ namespace
 {
 	std::string formatFloat(f32 val)
 	{
-		std::ostringstream ss;
-		ss << val;
-		return ss.str();
+		return fmt::format("{}", val);
 	}
 
 	void writeActorRecursive(pugi::xml_node& rParentNode, const Glyph& rActor)

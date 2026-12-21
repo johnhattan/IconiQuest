@@ -60,7 +60,9 @@ namespace
 	void loadEditorFonts()
 	{
 		ImGuiIO& rIo = ImGui::GetIO();
-		rIo.Fonts->AddFontDefaultVector();
+		std::filesystem::path uiFontPath = resolveAssetsRoot().parent_path() / "lib" / "imgui" / "misc" / "fonts" / "Roboto-Medium.ttf";
+		if (!std::filesystem::exists(uiFontPath) || !rIo.Fonts->AddFontFromFileTTF(uiFontPath.string().c_str(), 16.0f))
+			rIo.Fonts->AddFontDefaultVector();
 
 		std::filesystem::path iconFontPath = resolveAssetsRoot() / "_default" / "fonts" / "FontAwesome-Regular.otf";
 
@@ -271,11 +273,21 @@ namespace
 		return (assetsRoot / "_default" / "fonts" / "SourceSansPro-Black.ttf").string();
 	}
 
+	bool isCodeProperty(const std::string& rKey)
+	{
+		return rKey.rfind("on", 0) == 0 && rKey.size() > 2 && std::isupper(static_cast<unsigned char>(rKey[2]));
+	}
+
 	void renderPropertyTable(const char* rLabel, PropertyDictionary& rProps, bool editable = false, bool showHeader = true, bool hideBoundsProps = false)
 	{
 		bool open = !showHeader || ImGui::CollapsingHeader(rLabel, ImGuiTreeNodeFlags_DefaultOpen);
 		if (open)
 		{
+			static PropertyDictionary* codeEditProps = nullptr;
+			static std::string codeEditKey;
+			static char codeEditBuf[8192] = "";
+			bool openCodePopup = false;
+
 			f32 tableHeight = std::max(100.0f, ImGui::GetContentRegionAvail().y - (editable ? 34.0f : 0.0f));
 			if (ImGui::BeginTable(rLabel, editable ? 4 : 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, tableHeight)))
 			{
@@ -299,11 +311,29 @@ namespace
 						std::string value = rProps.get(rKey);
 						if (editable)
 						{
-							char buf[256] = {};
+							bool isCode = isCodeProperty(rKey);
+							char buf[1024] = {};
 							std::snprintf(buf, sizeof(buf), "%s", value.c_str());
-							ImGui::SetNextItemWidth(-FLT_MIN);
+							if (isCode)
+								ImGui::SetNextItemWidth(std::max(40.0f, ImGui::GetContentRegionAvail().x - 26.0f));
+							else
+								ImGui::SetNextItemWidth(-FLT_MIN);
 							if (ImGui::InputText("##val", buf, sizeof(buf)))
 								rProps.set(rKey, buf);
+							if (isCode)
+							{
+								ImGui::SameLine(0.0f, 4.0f);
+								if (ImGui::SmallButton("..."))
+								{
+									codeEditProps = &rProps;
+									codeEditKey = rKey;
+									std::string formatted = formatCode(value);
+									std::snprintf(codeEditBuf, sizeof(codeEditBuf), "%s", formatted.c_str());
+									openCodePopup = true;
+								}
+								if (ImGui::IsItemHovered())
+									ImGui::SetTooltip("Edit BASIC code");
+							}
 						}
 						else
 						{
@@ -326,6 +356,28 @@ namespace
 					rProps.remove(keyToRemove);
 
 				ImGui::EndTable();
+			}
+
+			if (openCodePopup)
+				ImGui::OpenPopup("Edit BASIC Code");
+
+			ImGui::SetNextWindowSize(ImVec2(520.0f, 380.0f), ImGuiCond_FirstUseEver);
+			if (ImGui::BeginPopupModal("Edit BASIC Code", nullptr, ImGuiWindowFlags_None))
+			{
+				ImGui::Text("Property: %s", codeEditKey.c_str());
+				ImGui::InputTextMultiline("##BasicCode", codeEditBuf, sizeof(codeEditBuf), ImVec2(-FLT_MIN, -36.0f));
+				if (ImGui::Button("Save", ImVec2(100.0f, 0.0f)))
+				{
+					if (codeEditProps)
+						codeEditProps->set(codeEditKey, unformatCode(codeEditBuf));
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f)))
+				{
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::EndPopup();
 			}
 
 			if (editable)
@@ -432,7 +484,7 @@ namespace
 		bool found = false;
 		for (i32 i = 1; i < 10000 && !found; ++i)
 		{
-			std::string candidate = rBase + "_" + std::to_string(i);
+			std::string candidate = fmt::format("{}_{}", rBase, i);
 			if (!rLocation.findActor(candidate))
 			{
 				retVal = candidate;
@@ -448,7 +500,7 @@ namespace
 		bool found = false;
 		for (i32 i = 1; i < 10000 && !found; ++i)
 		{
-			std::string candidate = rBase + "_" + std::to_string(i);
+			std::string candidate = fmt::format("{}_{}", rBase, i);
 			if (!rWorld.findLocation(candidate))
 			{
 				retVal = candidate;
@@ -891,7 +943,7 @@ namespace
 					{
 						f32 nextX = (f32)rWorld.getLocations().size() * 900.0f;
 						auto pNewLoc = std::make_unique<Location>(locName, &rWorld);
-						pNewLoc->props.setOrg("x", std::to_string(nextX));
+						pNewLoc->props.setOrg("x", fmt::format("{}", nextX));
 						pNewLoc->props.setOrg("y", "0");
 						pNewLoc->setBounds(f32Rectangle(nextX, 0.0f, 800.0f, 600.0f));
 						rWorld.addLocation(std::move(pNewLoc));
@@ -920,7 +972,7 @@ namespace
 					if (pLoc)
 					{
 						bool isCurrent = (pLoc.get() == pLocation.get());
-						std::string locLabel = editorIcon(EditorIconLocation) + " " + pLoc->getName() + " (" + std::to_string(pLoc->getAllActors().size()) + ")";
+						std::string locLabel = fmt::format("{} {} ({})", editorIcon(EditorIconLocation), pLoc->getName(), pLoc->getAllActors().size());
 						if (isCurrent)
 							locLabel += " [current]";
 
@@ -1312,29 +1364,45 @@ namespace
 						f32Point pos = selectedActor->getPos();
 						f32Point worldPos = selectedActor->getWorldPos();
 						f32 size[2] = { selectedActor->getWidth(), selectedActor->getHeight() };
+						f32 numW = ImGui::CalcTextSize("9999.9").x + ImGui::GetStyle().FramePadding.x * 2.0f + 4.0f;
 
 						ImGui::AlignTextToFramePadding();
 						ImGui::TextUnformatted("Pos(");
-						ImGui::SameLine(0.0f, 2.0f);
-						ImGui::SetNextItemWidth(150.0f);
-						if (ImGui::DragFloat2("##ActorPos", &pos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorPosX", &pos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
 							selectedActor->setPos(pos);
-						ImGui::SameLine(0.0f, 2.0f);
-						ImGui::TextUnformatted(")  Size(");
-						ImGui::SameLine(0.0f, 2.0f);
-						ImGui::SetNextItemWidth(150.0f);
-						if (ImGui::DragFloat2("##ActorSize", size, 1.0f, 1.0f, 4096.0f, "%.1f"))
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextUnformatted(",");
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorPosY", &pos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
+							selectedActor->setPos(pos);
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextUnformatted(") Size(");
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorSizeW", &size[0], 1.0f, 1.0f, 4096.0f, "%.1f"))
 							selectedActor->setSize(size[0], size[1]);
-						ImGui::SameLine(0.0f, 2.0f);
-						ImGui::TextUnformatted(")");
-
-						ImGui::AlignTextToFramePadding();
-						ImGui::TextUnformatted("World Pos(");
-						ImGui::SameLine(0.0f, 2.0f);
-						ImGui::SetNextItemWidth(150.0f);
-						if (ImGui::DragFloat2("##ActorWorldPos", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextUnformatted(",");
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorSizeH", &size[1], 1.0f, 1.0f, 4096.0f, "%.1f"))
+							selectedActor->setSize(size[0], size[1]);
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextUnformatted(") World Pos(");
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorWorldPosX", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
 							selectedActor->setWorldPos(worldPos);
-						ImGui::SameLine(0.0f, 2.0f);
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextUnformatted(",");
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::SetNextItemWidth(numW);
+						if (ImGui::DragFloat("##ActorWorldPosY", &worldPos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
+							selectedActor->setWorldPos(worldPos);
+						ImGui::SameLine(0.0f, 0.0f);
 						ImGui::TextUnformatted(")");
 
 						renderPropertyTable("Glyph Properties", selectedActor->props, true, false, true);
@@ -1855,7 +1923,7 @@ i32 main(i32 argc, char* argv[])
 																			pDoubleQuoteRunnerRaw->onTap(1);
 																			if (pMouseRaw->props.has("testValue"))
 																			{
-																				std::cerr << "[Test Error] IQBAS should reject double-quote string delimiters; use single quotes." << std::endl;
+																				std::cerr << "[Test Error] tilde-BASIC should reject double-quote string delimiters; use single quotes." << std::endl;
 																				retVal = 1;
 																			}
 																			else
