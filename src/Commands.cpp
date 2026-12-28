@@ -643,6 +643,42 @@ namespace
 		ScriptValue evaluateExpression(const std::string& rExpression) const
 		{
 			ScriptValue retVal;
+			std::string trimmed = trim(rExpression);
+			std::string loweredExpr = toLower(trimmed);
+			if (loweredExpr.rfind("rand(", 0) == 0 && trimmed.back() == ')')
+			{
+				std::string inner = trimmed.substr(5, trimmed.size() - 6);
+				usize commaPos = inner.find(',');
+				i32 minVal = 0;
+				i32 maxVal = 1;
+				if (commaPos != std::string::npos)
+				{
+					ScriptValue minSv = evaluateExpression(inner.substr(0, commaPos));
+					ScriptValue maxSv = evaluateExpression(inner.substr(commaPos + 1));
+					if (minSv.isNumber)
+						minVal = static_cast<i32>(minSv.number);
+					if (maxSv.isNumber)
+						maxVal = static_cast<i32>(maxSv.number);
+				}
+				else if (!trim(inner).empty())
+				{
+					ScriptValue maxSv = evaluateExpression(inner);
+					if (maxSv.isNumber)
+						maxVal = static_cast<i32>(maxSv.number);
+				}
+				if (minVal > maxVal)
+					std::swap(minVal, maxVal);
+				static bool seeded = false;
+				if (!seeded)
+				{
+					std::srand(static_cast<unsigned int>(std::time(nullptr)));
+					seeded = true;
+				}
+				i32 result = minVal + (std::rand() % (maxVal - minVal + 1));
+				retVal = makeKnownValue(std::to_string(result));
+			}
+			else
+			{
 			std::vector<std::string> tokens = splitTokensPreservingQuotes(rExpression);
 			if (tokens.size() == 1)
 			{
@@ -681,12 +717,57 @@ namespace
 			}
 			else
 				retVal = makeKnownValue(rExpression);
+			}
 			return retVal;
 		}
 
 		bool evaluateCondition(const std::string& rCondition) const
 		{
 			bool retVal = false;
+			std::string trimmedCond = trim(rCondition);
+			std::string loweredCond = toLower(trimmedCond);
+
+			// Check logical 'or' / 'and' outside single quotes (lowest precedence first)
+			auto findLogicalOp = [&](const std::string& rOp) -> usize
+			{
+				usize found = std::string::npos;
+				bool inQ = false;
+				for (usize i = 0; i + rOp.size() <= loweredCond.size() && found == std::string::npos; ++i)
+				{
+					char ch = trimmedCond[i];
+					if (inQ)
+					{
+						if (ch == '\'' && !isEscaped(trimmedCond, i))
+							inQ = false;
+					}
+					else if (ch == '\'')
+					{
+						inQ = true;
+					}
+					else if (loweredCond.compare(i, rOp.size(), rOp) == 0)
+					{
+						found = i;
+					}
+				}
+				return found;
+			};
+
+			usize orPos = findLogicalOp(" or ");
+			usize andPos = (orPos == std::string::npos) ? findLogicalOp(" and ") : std::string::npos;
+			if (orPos != std::string::npos)
+			{
+				retVal = evaluateCondition(trimmedCond.substr(0, orPos)) || evaluateCondition(trimmedCond.substr(orPos + 4));
+			}
+			else if (andPos != std::string::npos)
+			{
+				retVal = evaluateCondition(trimmedCond.substr(0, andPos)) && evaluateCondition(trimmedCond.substr(andPos + 5));
+			}
+			else if (loweredCond.rfind("not ", 0) == 0)
+			{
+				retVal = !evaluateCondition(trimmedCond.substr(4));
+			}
+			else
+			{
 			static const std::vector<std::string> operators = { "==", "!=", "<=", ">=", "<", ">" };
 			std::string opUsed;
 			usize opPos = std::string::npos;
@@ -724,16 +805,43 @@ namespace
 
 			if (opPos == std::string::npos)
 			{
-				ScriptValue value = evaluateExpression(rCondition);
-				std::string lowered = toLower(value.text);
-				if (value.isNumber)
-					retVal = std::abs(value.number) > 0.0001f;
-				else if (lowered == "true")
-					retVal = true;
-				else if (lowered == "false")
-					retVal = false;
-				else
-					retVal = !value.text.empty();
+				bool handledHas = false;
+				std::stringstream condStream(rCondition);
+				std::string first;
+				std::string second;
+				condStream >> first >> second;
+				if (!first.empty() && !second.empty())
+				{
+					std::string firstLower = toLower(first);
+					observer_ptr<Glyph> pSubj = nullptr;
+					if (firstLower == "has")
+					{
+						pSubj = &rootActor;
+						handledHas = true;
+					}
+					else if (firstLower.size() > 4 && firstLower.compare(firstLower.size() - 4, 4, ".has") == 0)
+					{
+						std::string subjName = first.substr(0, first.size() - 4);
+						pSubj = findGlyph(subjName);
+						handledHas = true;
+					}
+					if (handledHas && pSubj)
+						retVal = (pSubj->findChild(second) != nullptr);
+				}
+
+				if (!handledHas)
+				{
+					ScriptValue value = evaluateExpression(rCondition);
+					std::string lowered = toLower(value.text);
+					if (value.isNumber)
+						retVal = std::abs(value.number) > 0.0001f;
+					else if (lowered == "true")
+						retVal = true;
+					else if (lowered == "false")
+						retVal = false;
+					else
+						retVal = !value.text.empty();
+				}
 			}
 			else
 			{
@@ -787,6 +895,7 @@ namespace
 						retVal = lhs.number >= rhs.number;
 				}
 				}
+			}
 			}
 			return retVal;
 		}
@@ -1248,7 +1357,7 @@ namespace
 		return retVal;
 	}
 
-	bool cmdAccept(CommandContext& rCtx)
+	bool cmdTake(CommandContext& rCtx)
 	{
 		bool retVal = false;
 		observer_ptr<Glyph> pAccepted = nullptr;
@@ -1262,7 +1371,7 @@ namespace
 				pAccepted = rCtx.actor.getLocation()->findActor(rCtx.args[0]);
 		}
 		else
-			std::cerr << "[Commands] Script parse error: accept requires a target glyph argument." << std::endl;
+			std::cerr << "[Commands] Script parse error: take requires a target glyph argument." << std::endl;
 
 		if (pAccepted && pAccepted != &rCtx.actor)
 		{
@@ -1296,6 +1405,37 @@ namespace
 		bool toggled = rCtx.actor.props.getBool("toggled", false);
 		rCtx.actor.props.setBool("toggled", !toggled);
 		return true;
+	}
+
+	bool cmdGive(CommandContext& rCtx)
+	{
+		bool retVal = false;
+		if (!rCtx.args.empty() && rCtx.actor.getLocation())
+		{
+			observer_ptr<Glyph> pRecipient = rCtx.actor.getLocation()->findActor(rCtx.args[0]);
+			if (pRecipient && pRecipient != &rCtx.actor && !pRecipient->isDescendantOf(&rCtx.actor))
+			{
+				observer_ptr<Location> pTargetLoc = pRecipient->getLocation();
+				if (pTargetLoc)
+				{
+					f32Point targetWorldPos = pRecipient->getWorldPos();
+					pTargetLoc->takeActor(&rCtx.actor);
+					retVal = pTargetLoc->reparentActor(&rCtx.actor, pRecipient);
+					if (retVal)
+					{
+						rCtx.actor.props.set("container", pRecipient->getName());
+						rCtx.actor.props.set("location", pTargetLoc->getName());
+						if (rCtx.get("reposition", "true") == "true")
+							rCtx.actor.setWorldPos(targetWorldPos);
+					}
+				}
+			}
+		}
+		else if (rCtx.args.empty())
+		{
+			std::cerr << "[Commands] Script parse error: give requires a recipient glyph argument." << std::endl;
+		}
+		return retVal;
 	}
 
 	bool cmdPlay(CommandContext& rCtx)
@@ -1490,7 +1630,8 @@ void CommandRegistry::registerDefaultCommands()
 	registerCommand("moverelative", cmdMoveRelative);
 	registerCommand("move", cmdMove);
 	registerCommand("resize", cmdResize);
-	registerCommand("accept", cmdAccept);
+	registerCommand("take", cmdTake);
+	registerCommand("give", cmdGive);
 	registerCommand("play", cmdPlay);
 	registerCommand("playtheme", cmdPlayTheme);
 	registerCommand("shownote", cmdShowNote);

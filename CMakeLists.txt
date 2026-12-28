@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Keep third-party dependencies local to the repo as git submodules.
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/lib)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/lib/fmt EXCLUDE_FROM_ALL)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/lib/lunasvg EXCLUDE_FROM_ALL)
 
 # ImGui sources
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/imgui")
@@ -53,6 +54,7 @@ target_link_libraries(iconiquest PRIVATE
     pugixml::pugixml
     SDL3_gfx
     fmt::fmt
+    lunasvg
 )
 
 if(APPLE)

@@ -289,13 +289,18 @@ namespace
 			bool openCodePopup = false;
 
 			f32 tableHeight = std::max(100.0f, ImGui::GetContentRegionAvail().y - (editable ? 34.0f : 0.0f));
-			if (ImGui::BeginTable(rLabel, editable ? 4 : 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, tableHeight)))
+			f32 rowH = ImGui::GetFrameHeightWithSpacing();
+			f32 estimatedHeight = rowH * static_cast<f32>(rProps.allKeys().size() + 2);
+			ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+			if (estimatedHeight > tableHeight)
+				tableFlags |= ImGuiTableFlags_ScrollY;
+			if (ImGui::BeginTable(rLabel, editable ? 4 : 3, tableFlags, ImVec2(0.0f, (estimatedHeight > tableHeight) ? tableHeight : 0.0f)))
 			{
 				ImGui::TableSetupColumn("Property");
 				ImGui::TableSetupColumn("Value");
 				ImGui::TableSetupColumn("State");
 				if (editable)
-					ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed, 40.0f);
+					ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed, 56.0f);
 				ImGui::TableHeadersRow();
 
 				std::string keyToRemove;
@@ -390,7 +395,7 @@ namespace
 					ImGui::TableSetupColumn("Property");
 					ImGui::TableSetupColumn("Value");
 					ImGui::TableSetupColumn("State");
-					ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed, 40.0f);
+					ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed, 56.0f);
 					ImGui::TableNextRow();
 					ImGui::TableSetColumnIndex(0);
 					ImGui::SetNextItemWidth(-FLT_MIN);
@@ -1391,7 +1396,28 @@ namespace
 						if (ImGui::DragFloat("##ActorSizeH", &size[1], 1.0f, 1.0f, 4096.0f, "%.1f"))
 							selectedActor->setSize(size[0], size[1]);
 						ImGui::SameLine(0.0f, 0.0f);
-						ImGui::TextUnformatted(") World Pos(");
+						ImGui::TextUnformatted(")");
+
+						std::string tintHex = selectedActor->props.get("tint");
+						Color tintColor = tintHex.empty() ? Color(255, 255, 255, 255) : Color::fromHex(tintHex);
+						f32 tintRgba[4] = { tintColor.r / 255.0f, tintColor.g / 255.0f, tintColor.b / 255.0f, tintColor.a / 255.0f };
+						if (ImGui::ColorEdit4("Tint", tintRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
+						{
+							u8 r = static_cast<u8>(std::clamp(tintRgba[0] * 255.0f, 0.0f, 255.0f));
+							u8 g = static_cast<u8>(std::clamp(tintRgba[1] * 255.0f, 0.0f, 255.0f));
+							u8 b = static_cast<u8>(std::clamp(tintRgba[2] * 255.0f, 0.0f, 255.0f));
+							u8 a = static_cast<u8>(std::clamp(tintRgba[3] * 255.0f, 0.0f, 255.0f));
+							selectedActor->props.set("tint", (a < 255) ? fmt::format("#{:02X}{:02X}{:02X}{:02X}", r, g, b, a) : fmt::format("#{:02X}{:02X}{:02X}", r, g, b));
+						}
+						if (!tintHex.empty())
+						{
+							ImGui::SameLine();
+							if (ImGui::SmallButton("Clear##Tint"))
+								selectedActor->props.remove("tint");
+						}
+						ImGui::SameLine();
+						ImGui::AlignTextToFramePadding();
+						ImGui::TextUnformatted("World Pos(");
 						ImGui::SameLine(0.0f, 0.0f);
 						ImGui::SetNextItemWidth(numW);
 						if (ImGui::DragFloat("##ActorWorldPosX", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
@@ -1454,6 +1480,24 @@ namespace
 					}
 					ImGui::SameLine(0.0f, 2.0f);
 					ImGui::TextUnformatted(")");
+
+					std::string bgHex = selLoc->props.get("colorBackground");
+					Color bgColor = bgHex.empty() ? Color(0, 0, 0, 255) : Color::fromHex(bgHex);
+					f32 bgRgba[4] = { bgColor.r / 255.0f, bgColor.g / 255.0f, bgColor.b / 255.0f, bgColor.a / 255.0f };
+					if (ImGui::ColorEdit4("Background", bgRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
+					{
+						u8 r = static_cast<u8>(std::clamp(bgRgba[0] * 255.0f, 0.0f, 255.0f));
+						u8 g = static_cast<u8>(std::clamp(bgRgba[1] * 255.0f, 0.0f, 255.0f));
+						u8 b = static_cast<u8>(std::clamp(bgRgba[2] * 255.0f, 0.0f, 255.0f));
+						u8 a = static_cast<u8>(std::clamp(bgRgba[3] * 255.0f, 0.0f, 255.0f));
+						selLoc->props.set("colorBackground", (a < 255) ? fmt::format("#{:02X}{:02X}{:02X}{:02X}", r, g, b, a) : fmt::format("#{:02X}{:02X}{:02X}", r, g, b));
+					}
+					if (!bgHex.empty())
+					{
+						ImGui::SameLine();
+						if (ImGui::SmallButton("Clear##Bg"))
+							selLoc->props.remove("colorBackground");
+					}
 
 					renderPropertyTable("Location Properties", selLoc->props, true, false, true);
 				}
@@ -2054,6 +2098,10 @@ i32 main(i32 argc, char* argv[])
 										i32 w, h;
 										SDL_GetWindowSize(window, &w, &h);
 										world.getCamera().setViewportSize(f32Size((f32)w, (f32)h));
+										if (world.worldOverview)
+											world.getCamera().instantFrame(world.computeWorldBounds());
+										else if (world.getCurrentLocation())
+											world.getCamera().instantFrame(world.getCurrentLocation()->getBounds());
 
 										i32 renderWidth = w, renderHeight = h;
 										SDL_GetCurrentRenderOutputSize(renderer, &renderWidth, &renderHeight);

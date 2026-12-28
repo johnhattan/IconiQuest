@@ -1118,7 +1118,7 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 				droppedOnIcon = iconRectLogical.contains(rScreenPt);
 			}
 
-			if (!retVal && actorBeingDragged)
+			if (!retVal && dragged)
 			{
 				std::string targetPodName;
 				i32 targetSlotIndex = -1;
@@ -1525,7 +1525,7 @@ void World::render(SDL_Renderer* pRenderer)
 
 					if (a->isDrawBackground())
 						Glyph::renderCachedBlankBackground(screenBounds);
-					Glyph::renderCachedGlyph(a->getActiveGlyph(), screenBounds, a->getRotation(), a->isFlipHoriz(), a->isFlipVert());
+					Glyph::renderCachedGlyph(a->getActiveGlyph(), screenBounds, a->getRotation(), a->isFlipHoriz(), a->isFlipVert(), 1.0f, a->props.get("tint"));
 
 					if (a == selectedActor)
 					{
@@ -1628,7 +1628,7 @@ void World::render(SDL_Renderer* pRenderer)
 			if (actorBeingDragged->isDrawBackground())
 				Glyph::renderCachedBlankBackground(dragBounds, 0.9f);
 
-			Glyph::renderCachedGlyph(actorBeingDragged->getActiveGlyph(), dragBounds, actorBeingDragged->getRotation(), actorBeingDragged->isFlipHoriz(), actorBeingDragged->isFlipVert(), 0.9f);
+			Glyph::renderCachedGlyph(actorBeingDragged->getActiveGlyph(), dragBounds, actorBeingDragged->getRotation(), actorBeingDragged->isFlipHoriz(), actorBeingDragged->isFlipVert(), 0.9f, actorBeingDragged->props.get("tint"));
 		}
 	}
 }

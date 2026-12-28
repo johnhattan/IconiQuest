@@ -1,3 +1,5 @@
+#include <lunasvg.h>
+
 #include "Glyph.hpp"
 #include "Animation.hpp"
 #include "AudioEngine.hpp"
@@ -441,7 +443,7 @@ void Glyph::render(SDL_Renderer* pRenderer, f32 alpha)
 		Rectangle bounds = getBounds();
 		if (isDrawBackground())
 			Glyph::renderCachedBlankBackground(bounds, alpha);
-		Glyph::renderCachedGlyph(getActiveGlyph(), bounds, getRotation(), isFlipHoriz(), isFlipVert(), alpha);
+		Glyph::renderCachedGlyph(getActiveGlyph(), bounds, getRotation(), isFlipHoriz(), isFlipVert(), alpha, props.get("tint"));
 	}
 }
 
@@ -574,33 +576,96 @@ observer_ptr<SDL_Texture> Glyph::renderCacheFontAwesomeGlyph(const std::string& 
 	return retVal;
 }
 
-observer_ptr<SDL_Texture> Glyph::getCachedTexture(const std::string& rGlyphName)
+observer_ptr<SDL_Texture> Glyph::getCachedTexture(const std::string& rGlyphName, i32 targetW, i32 targetH, const std::string& rTintHex)
 {
 	observer_ptr<SDL_Texture> retVal;
 	if (sCacheRenderer && !rGlyphName.empty())
 	{
-		auto it = sCacheTextures.find(rGlyphName);
+		i32 bucketW = (targetW > 0) ? std::max(64, ((targetW + 31) / 32) * 32) : 0;
+		i32 bucketH = (targetH > 0) ? std::max(64, ((targetH + 31) / 32) * 32) : 0;
+		std::string path = resolveCachePath(rGlyphName);
+		bool isSvg = (path.size() >= 4 && path.compare(path.size() - 4, 4, ".svg") == 0);
+		std::string cacheKey = (isSvg && bucketW > 0 && bucketH > 0) ? fmt::format("{}@{}x{}", rGlyphName, bucketW, bucketH) : rGlyphName;
+		if (!rTintHex.empty() && !isFromFontAwesome(rGlyphName))
+			cacheKey += "@" + rTintHex;
+
+		auto it = sCacheTextures.find(cacheKey);
 		if (it != sCacheTextures.end())
 		{
 			retVal = it->second;
 		}
 		else
 		{
-			std::string path = resolveCachePath(rGlyphName);
+			auto applyTintToSurface = [&](SDL_Surface* pSurf)
+			{
+				if (pSurf && !rTintHex.empty())
+				{
+					Color tint = Color::fromHex(rTintHex);
+					SDL_Surface* pRgba = (pSurf->format == SDL_PIXELFORMAT_RGBA32) ? pSurf : SDL_ConvertSurface(pSurf, SDL_PIXELFORMAT_RGBA32);
+					if (pRgba)
+					{
+						u8* pixels = static_cast<u8*>(pRgba->pixels);
+						for (int y = 0; y < pRgba->h; ++y)
+						{
+							u8* row = pixels + y * pRgba->pitch;
+							for (int x = 0; x < pRgba->w; ++x)
+							{
+								row[x * 4 + 0] = tint.r;
+								row[x * 4 + 1] = tint.g;
+								row[x * 4 + 2] = tint.b;
+								row[x * 4 + 3] = static_cast<u8>((static_cast<u16>(row[x * 4 + 3]) * tint.a) / 255);
+							}
+						}
+						retVal = SDL_CreateTextureFromSurface(sCacheRenderer.get(), pRgba);
+						if (pRgba != pSurf)
+							SDL_DestroySurface(pRgba);
+					}
+				}
+				else if (pSurf)
+				{
+					retVal = SDL_CreateTextureFromSurface(sCacheRenderer.get(), pSurf);
+				}
+			};
+
 			if (!path.empty() && path.rfind("fontawesome:", 0) == 0)
 			{
 				retVal = renderCacheFontAwesomeGlyph(rGlyphName);
+			}
+			else if (!path.empty() && isSvg)
+			{
+				auto doc = lunasvg::Document::loadFromFile(path);
+				if (doc)
+				{
+					i32 renderW = (bucketW > 0) ? bucketW : std::max(64, static_cast<i32>(doc->width()));
+					i32 renderH = (bucketH > 0) ? bucketH : std::max(64, static_cast<i32>(doc->height()));
+					lunasvg::Bitmap bitmap = doc->renderToBitmap(renderW, renderH);
+					if (!bitmap.isNull())
+					{
+						bitmap.convertToRGBA();
+						observer_ptr<SDL_Surface> pSurface(SDL_CreateSurfaceFrom(
+						    static_cast<int>(bitmap.width()),
+						    static_cast<int>(bitmap.height()),
+						    SDL_PIXELFORMAT_RGBA32,
+						    bitmap.data(),
+						    static_cast<int>(bitmap.stride())));
+						if (pSurface)
+						{
+							applyTintToSurface(pSurface.get());
+							SDL_DestroySurface(pSurface.get());
+						}
+					}
+				}
 			}
 			else if (!path.empty())
 			{
 				observer_ptr<SDL_Surface> pSurface(IMG_Load(path.c_str()));
 				if (pSurface)
 				{
-					retVal = SDL_CreateTextureFromSurface(sCacheRenderer.get(), pSurface.get());
+					applyTintToSurface(pSurface.get());
 					SDL_DestroySurface(pSurface.get());
 				}
 			}
-			sCacheTextures[rGlyphName] = retVal;
+			sCacheTextures[cacheKey] = retVal;
 		}
 	}
 	return retVal;
@@ -642,14 +707,25 @@ void Glyph::renderCachedBlankBackground(const f32Rectangle& rDst, f32 alpha)
 	}
 }
 
-void Glyph::renderCachedGlyph(const std::string& rGlyphName, const f32Rectangle& rDst, f32 rotation, bool flipH, bool flipV, f32 alpha)
+void Glyph::renderCachedGlyph(const std::string& rGlyphName, const f32Rectangle& rDst, f32 rotation, bool flipH, bool flipV, f32 alpha, const std::string& rTintHex)
 {
 	if (!rGlyphName.empty() && rGlyphName != "blank" && rGlyphName != "_blank_ignore")
 	{
-		observer_ptr<SDL_Texture> pTexture = getCachedTexture(rGlyphName);
+		observer_ptr<SDL_Texture> pTexture = getCachedTexture(rGlyphName, static_cast<i32>(rDst.w), static_cast<i32>(rDst.h), rTintHex);
 		if (pTexture)
 		{
-			SDL_SetTextureAlphaModFloat(pTexture.get(), alpha);
+			f32 finalAlpha = alpha;
+			if (isFromFontAwesome(rGlyphName) && !rTintHex.empty())
+			{
+				Color tint = Color::fromHex(rTintHex);
+				SDL_SetTextureColorMod(pTexture.get(), tint.r, tint.g, tint.b);
+				finalAlpha *= (tint.a / 255.0f);
+			}
+			else
+			{
+				SDL_SetTextureColorMod(pTexture.get(), 255, 255, 255);
+			}
+			SDL_SetTextureAlphaModFloat(pTexture.get(), finalAlpha);
 			SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
 			if (isFromFontAwesome(rGlyphName))
 			{

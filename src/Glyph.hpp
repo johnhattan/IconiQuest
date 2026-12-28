@@ -91,7 +91,7 @@ struct Glyph
 	static void setCacheGameAssetsRoot(const std::string& rRoot);
 	static void setCacheCurrentGame(const std::string& rGame);
 	static std::string getCacheImagesDir();
-	static observer_ptr<SDL_Texture> getCachedTexture(const std::string& rGlyphName);
+	static observer_ptr<SDL_Texture> getCachedTexture(const std::string& rGlyphName, i32 targetW = 0, i32 targetH = 0, const std::string& rTintHex = "");
 	static std::vector<std::string> getAllCacheGlyphs();
 	static bool isFromFontAwesome(const std::string& rGlyphName);
 	static void renderCachedGlyph(
@@ -100,7 +100,8 @@ struct Glyph
 	    f32 rotation = 0.0f,
 	    bool flipH = false,
 	    bool flipV = false,
-	    f32 alpha = 1.0f);
+	    f32 alpha = 1.0f,
+	    const std::string& rTintHex = "");
 	static void renderCachedBlankBackground(const f32Rectangle& rDst, f32 alpha = 1.0f);
 	static void clearCache();
 

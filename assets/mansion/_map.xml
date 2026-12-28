@@ -210,18 +210,18 @@
 		</location>
 	</world>
 	<pod name="inventory" glyph="_podInventory" x="left" y="bottom" width="240" height="160" dragtarget="true" onPodOpen="play sfxInventoryOpen;" onPodClose="play sfxInventoryClose;" >
-		<glyph name="inventory00" x="5" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory01" x="50" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory02" x="95" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory03" x="140" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory04" x="5" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory05" x="50" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory06" x="95" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory07" x="140" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory08" x="5" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory09" x="50" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory10" x="95" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
-		<glyph name="inventory11" x="140" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="accept dropped { resize=true };" />
+		<glyph name="inventory00" x="5" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory01" x="50" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory02" x="95" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory03" x="140" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory04" x="5" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory05" x="50" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory06" x="95" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory07" x="140" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory08" x="5" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory09" x="50" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory10" x="95" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+		<glyph name="inventory11" x="140" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
 	</pod>
 	<pod name="settings" glyph="_podSettings" x="right" y="top" width="200" height="200">
 		<glyph name="darkMode" x="5" y="5" w="32" h="32" glyph="_podDarkMode" onTap="mode dark;" />
