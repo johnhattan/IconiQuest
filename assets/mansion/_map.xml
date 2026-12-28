@@ -13,7 +13,7 @@
 		<location name="part2" x="8256.6" y="554.2" w="795" h="495" colorBackground="0x330000" onEnter = "play sfxDoorClose; playtheme sndThemeHall 999;" >
 			<glyph name="glyphClock" x="232.5" y="187.5" w="120" h="120" glyph="glyphClock"
 			onTap="shownote %glyphWindup %glyphClockRevealed;"
-			onDropped="if dropped.name == glyphWindup; play sfxClock; glyphWindup.visible = false;glyphCorkscrew.visible = true; endif;" >
+			onDrop="if dropped.name == glyphWindup; play sfxClock; glyphWindup.visible = false;glyphCorkscrew.visible = true; endif;" >
 				<glyph name="glyphCorkscrew" x="63.9" y="106.8" w="120" h="120" visible="false" draggable="true" glyph="glyphCorkscrew" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" w="120" h="120" glyph="glyphDoorNext"
@@ -30,7 +30,7 @@
 			 onTap="go part4 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphBookshelf" x="372.5" y="472.5" w="120" h="120" glyph="glyphBookshelf"
 			onTap="shownote %glyphBook;"
-			onDropped="if dropped.name == glyphBook; play sfxBook; glyphBook.visible = false; glyph=glyphBookshelfToggled; endif;" />
+			onDrop="if dropped.name == glyphBook; play sfxBook; glyphBook.visible = false; glyph=glyphBookshelfToggled; endif;" />
 			<glyph name="glyphMouse" x="333.6" y="163" w="120" h="120" glyph="glyphMouse"
 			onTap="
 			play sfxMouse;
@@ -106,7 +106,7 @@
 		<location name="part9" x="2341.6" y="579.2" w="795" h="495" soundThemeEnter="sndThemeHall" soundEnter="sfxDoorClose">
 			<glyph name="glyphDesk" x="209.3" y="176.9" w="120" h="120" glyph="glyphDesk"
 			 note="glyphLock"
-			 onDropped="if dropped.name == glyphKey; dropped.visible = false; if glyphMap.visible == false; glyphMap.visible = true; endif; if glyphDrawer.visible == false; glyphDrawer.visible = true; endif; play sfxDrawer; endif;">
+			 onDrop="if dropped.name == glyphKey; dropped.visible = false; if glyphMap.visible == false; glyphMap.visible = true; endif; if glyphDrawer.visible == false; glyphDrawer.visible = true; endif; play sfxDrawer; endif;">
 				<glyph name="glyphMap" x="76.8" y="134.1" w="120" h="120" visible="false"
 					draggable="true" glyph="glyphMap" />
 				<glyph name="glyphDrawer" x="181.2" y="20.6" w="120" h="120" visible="false"
@@ -114,7 +114,7 @@
 					onTap="if glyphEnvelope.visible == true; glyphEnvelope.visible = false; play sfxDrawer; else; glyphEnvelope.visible = true; play sfxDrawer; endif;">
 					<glyph name="glyphEnvelope" x="40.6" y="155.1" w="120" h="120"
 						glyph="glyphEnvelope" note="glyphKnife"
-						onDropped="if dropped.name == glyphKnife; dropped.visible = false; if glyphCombination.visible == false; glyphCombination.visible = true; endif; play sfxTear; endif;">
+						onDrop="if dropped.name == glyphKnife; dropped.visible = false; if glyphCombination.visible == false; glyphCombination.visible = true; endif; play sfxTear; endif;">
 						<glyph name="glyphCombination" x="75.8" y="113.6" w="120" h="120"
 							visible="false" draggable="true" glyph="glyphCombination"
 						 />
@@ -199,7 +199,7 @@
 			<glyph name="glyphPicture" x="360.4" y="333.7" w="120" h="120" glyph="glyphPicture"
 			 onTap="if glyphSafe.visible == true; glyphSafe.visible = false; move 360.4 333.7 { time=1 }; else; glyphSafe.visible = true; move 360.4 283.7 { time=1 }; endif;">
 				<glyph name="glyphSafe" x="6.4" y="22.5" w="120" h="120" glyph="glyphSafe"
-				 onDropped="if dropped.name == glyphCombination; dropped.visible = false; if glyphGun.visible == false; glyphGun.visible = true; endif; endif;">
+				 onDrop="if dropped.name == glyphCombination; dropped.visible = false; if glyphGun.visible == false; glyphGun.visible = true; endif; endif;">
 					<glyph name="glyphGun" x="124.9" y="59.5" w="120" h="120" visible="false"
 						draggable="true" glyph="glyphGun"
 						toggle="true" toggleTrigger="glyphBullet" />
@@ -209,19 +209,19 @@
 			 onTap="relocate part5 { time=1.5 sound=sfxDoorOpen }" />
 		</location>
 	</world>
-	<pod name="inventory" glyph="_podInventory" x="left" y="bottom" width="240" height="160" dragtarget="true" onPodOpen="play sfxInventoryOpen;" onPodClose="play sfxInventoryClose;" >
-		<glyph name="inventory00" x="5" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory01" x="50" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory02" x="95" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory03" x="140" y="5" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory04" x="5" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory05" x="50" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory06" x="95" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory07" x="140" y="50" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory08" x="5" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory09" x="50" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory10" x="95" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
-		<glyph name="inventory11" x="140" y="95" w="42" h="42" glyph="_podInventoryBlank" onDropped="take dropped { resize=true };" />
+	<pod name="inventory" glyph="_podInventory" x="left" y="bottom" width="240" height="160" dragtarget="true" onPodOpen="play sfxInventoryOpen;" onPodClose="play sfxInventoryClose;" onDrop="if not inventory00.has anything; inventory00.onDrop dropped; elseif not inventory01.has anything; inventory01.onDrop dropped; elseif not inventory02.has anything; inventory02.onDrop dropped; elseif not inventory03.has anything; inventory03.onDrop dropped; endif;" >
+		<glyph name="inventory00" x="5" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory01" x="50" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory02" x="95" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory03" x="140" y="5" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory04" x="5" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory05" x="50" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory06" x="95" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory07" x="140" y="50" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory08" x="5" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory09" x="50" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory10" x="95" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
+		<glyph name="inventory11" x="140" y="95" w="42" h="42" glyph="_podInventoryBlank" onDrop="take dropped { resize=true };" />
 	</pod>
 	<pod name="settings" glyph="_podSettings" x="right" y="top" width="200" height="200">
 		<glyph name="darkMode" x="5" y="5" w="32" h="32" glyph="_podDarkMode" onTap="mode dark;" />

@@ -3,24 +3,22 @@
  * World
  *
  * Central game/session state coordinator.  World owns all loaded Locations,
- * the active camera, pod UI state, slotted pod items, note-bubble state, and
- * the currently clicked or dragged Glyph references.
+ * Pods, the active camera, note-bubble state, and the currently clicked or
+ * dragged Glyph references.
  *
- * World delegates location and actor behavior to Location/Glyph, XML loading
+ * World delegates location and glyph behavior to Location/Glyph, XML loading
  * to IqXmlLoader, resource lookup to the cache services, and mouse state
  * transitions to its handleMouse* methods.
  */
 
 #include "Camera.hpp"
-#include "Glyph.hpp"
-#include "Location.hpp"
 #include "Pod.hpp"
-#include "SDL3_gfxPrimitives.h"
+#include "iqfwd.hpp"
 #include "pch.hpp"
 
 struct World
 {
-	enum class EditFocus
+	enum struct EditFocus
 	{
 		None,
 		World,
@@ -36,38 +34,24 @@ struct World
 	observer_ptr<Location> currentLocation;
 	observer_ptr<Location> startLocation;
 	Camera camera;
-	observer_ptr<Glyph> actorBeingDragged;
+	observer_ptr<Glyph> glyphBeingDragged;
 	f32Point dragOffset;
-	bool draggedFromInventory = false;
-	i32 draggedFromInventorySlot = -1;
-	std::vector<observer_ptr<Glyph>> inventoryItems;
-	std::unordered_map<Glyph*, f32Size> inventoryOriginalSizes;
-	i32 clickedInventorySlot = -1;
-	bool inventoryOpen = false;
-	bool inventoryDragInProgress = false;
 	bool draggedFromPod = false;
-	i32 draggedFromPodSlot = -1;
-	std::string draggedFromPodName;
 	f32Point mouseScreenPos;
-	observer_ptr<Glyph> clickedActor;
-	observer_ptr<Glyph> selectedActor;
+	observer_ptr<Glyph> clickedGlyph;
+	observer_ptr<Glyph> selectedGlyph;
 	observer_ptr<Location> selectedLocation;
 	bool worldOverview = false;
 	std::string pendingWorldLoad;
-	i32 clickedPodSlot = -1;
-	std::string clickedPodName;
 	f32Point clickStartPos;
 	f32 dragThreshold = 10.0f; // pixels
-	f32 podHoverTimer = 0.0f;
-	f32 podAutoExpandDelay = 0.5f; // seconds
-	observer_ptr<Glyph> noteAnchorActor;
+	observer_ptr<Glyph> noteAnchorGlyph;
 	std::vector<std::string> activeNotes;
 	f32 noteTimer = 0.0f;
-	bool podSlotDragInProgress = false;
 	bool podPointerCaptured = false;
 	std::unordered_map<std::string, std::vector<observer_ptr<Glyph>>> podItems;
 	std::unordered_map<Glyph*, f32Size> podOriginalSizes;
-	std::vector<Pod> pods;
+	std::vector<std::unique_ptr<Pod>> pods;
 	EditFocus editFocus = EditFocus::None;
 	bool editFocusLocked = false;
 	std::string editFocusedPodName;
@@ -99,26 +83,17 @@ struct World
 	void showNoteBubble(observer_ptr<Glyph> pAnchor, const std::vector<std::string>& rNotes, f32 duration = 4.0f);
 	void hideNoteBubble();
 
-	bool isItemInInventory(const observer_ptr<Glyph> pActor) const;
 	observer_ptr<Pod> findPod(const std::string& rName);
 	observer_ptr<const Pod> findPod(const std::string& rName) const;
-	std::vector<Pod>& getPods() { return pods; }
-	const std::vector<Pod>& getPods() const { return pods; }
+	std::vector<std::unique_ptr<Pod>>& getPods() { return pods; }
+	const std::vector<std::unique_ptr<Pod>>& getPods() const { return pods; }
 
 	bool handleMouseDown(const f32Point& rScreenPt);
 	bool handleMouseUp(const f32Point& rScreenPt, i32 numTaps = 1);
 	void handleMouseMove(const f32Point& rScreenPt);
-	observer_ptr<Glyph> pickActorAtPoint(const f32Point& rScreenPt) const;
-	observer_ptr<Glyph> pickInventoryActorAtPoint(const f32Point& rScreenPt) const;
-	bool pickPodSlotAtPoint(const f32Point& rScreenPt, std::string& rOutPodName, i32& rOutSlotIndex) const;
-	bool getInventoryActorScreenBounds(const observer_ptr<Glyph> pActor, f32Rectangle& rOutBounds) const;
-	bool moveInventoryActorByScreenDelta(const observer_ptr<Glyph> pActor, const f32Point& rDeltaScreen);
-	bool resizeInventoryActorFromScreenRect(const observer_ptr<Glyph> pActor, const f32Rectangle& rScreenRect);
-	bool getPodSlotScreenBounds(const std::string& rPodName, i32 slotIndex, f32Rectangle& rOutBounds) const;
-	bool movePodSlotByScreenDelta(const std::string& rPodName, i32 slotIndex, const f32Point& rDeltaScreen);
-	bool resizePodSlotFromScreenRect(const std::string& rPodName, i32 slotIndex, const f32Rectangle& rScreenRect);
-	bool assignActorToPodSlot(const observer_ptr<Glyph> pActor, const std::string& rPodName, i32 slotIndex);
-	bool detachActorFromPod(const observer_ptr<Glyph> pActor, bool restoreSize = true);
+	observer_ptr<Glyph> pickGlyphAtPoint(const f32Point& rScreenPt) const;
+	observer_ptr<Glyph> pickPodGlyphAtPoint(const f32Point& rScreenPt) const;
+	bool detachGlyphFromPod(const observer_ptr<Glyph> pGlyph, bool restoreSize = true);
 	void renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode);
 	void clearEditFocus();
 	void lockEditFocusToWorld();
@@ -136,11 +111,9 @@ struct World
 
 private:
 	bool mousePressed = false;
-	i32 findInventorySlotForActor(const observer_ptr<Glyph> pActor) const;
-	i32 findInventorySlotAtPoint(const f32Point& rScreenPt) const;
-	observer_ptr<Pod> findFirstSlotPod();
-	observer_ptr<const Pod> findFirstSlotPod() const;
 	void executePodHandler(Pod& rPod, const std::string& rPropName);
-	observer_ptr<Glyph> findActorAtPoint(const f32Point& rScreenPt) const;
+	void executeLocationHandler(Location& rLocation, const std::string& rPropName);
+	bool executeGlyphHandler(Glyph& rGlyph, const std::string& rPropName);
+	observer_ptr<Glyph> findGlyphAtPoint(const f32Point& rScreenPt) const;
 	void renderNoteBubble(SDL_Renderer* pRenderer);
 };

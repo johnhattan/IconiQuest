@@ -2,22 +2,17 @@
 /*
  * Glyph
  *
- * Base runtime representation for an interactive map object.  Glyph owns or
- * carries transient size, position/property deltas, toggle behavior,
- * drag state, and glyph rendering information while Location owns lifetime.
+ * Base runtime representation for an interactive map object.  Glyph owns
+ * its child Glyphs, local PropertyDictionary, bounds, and rendering state
+ * while Location owns root-level lifetime.
  *
- * Virtual onPlace(), onTap(), and onDrop() hooks allow map behavior to be
- * expressed in IconiQuest XML properties and implemented by location-specific logic.
- * Pointer relationships to Location and World are observational, not owning.
+ * Behavior hooks (onTap, onDrag, onDrop, etc.) are stored as tilde-BASIC
+ * scripts in props.  Pointer relationships to Location and parent Glyph are
+ * observational, not owning.
  */
 
+#include "iqfwd.hpp"
 #include "pch.hpp"
-#include <SDL3/SDL.h>
-#include <SDL3_image/SDL_image.h>
-
-class Location;
-class World;
-struct TTF_Font;
 
 struct Glyph
 {
@@ -44,7 +39,7 @@ struct Glyph
 	void setLocation(observer_ptr<Location> pLoc);
 
 	observer_ptr<Glyph> getParent() const { return pParent; }
-	void setParent(observer_ptr<Glyph> pParentActor) { pParent = pParentActor; }
+	void setParent(observer_ptr<Glyph> pParentGlyph) { pParent = pParentGlyph; }
 	const std::vector<std::unique_ptr<Glyph>>& getChildren() const { return children; }
 	std::vector<std::unique_ptr<Glyph>>& getChildren() { return children; }
 
@@ -81,9 +76,10 @@ struct Glyph
 
 	virtual void onPlace();
 	virtual bool onTap(i32 numTaps = 1);
-	virtual bool onDrop(observer_ptr<Glyph> pDroppedActor);
+	virtual bool onDrop(observer_ptr<Glyph> pDroppedGlyph);
 
 	void render(SDL_Renderer* pRenderer, f32 alpha = 1.0f);
+	void render(SDL_Renderer* pRenderer, const f32Point& rOffset, f32 scale, f32 alpha = 1.0f);
 
 	static bool initCache(SDL_Renderer* pRenderer, const std::string& rImagesDir);
 	static void shutdownCache();

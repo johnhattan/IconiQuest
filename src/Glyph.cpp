@@ -1,14 +1,5 @@
-#include <lunasvg.h>
-
 #include "Glyph.hpp"
-#include "Animation.hpp"
-#include "AudioEngine.hpp"
-#include "Commands.hpp"
-#include "FontAwesomeIcons.hpp"
-#include "Location.hpp"
-#include "World.hpp"
-#include "pch.hpp"
-#include <SDL3_ttf/SDL_ttf.h>
+#include "iqh.hpp"
 
 Glyph::Glyph(const std::string& rName, observer_ptr<Location> pLocation, const f32Point& rPos, const f32Size& rSize) :
     id(rName),
@@ -182,14 +173,7 @@ f32Rectangle Glyph::getBounds() const
 
 bool Glyph::isHidden() const
 {
-	bool retVal = false;
-	if (props.has("hiddenUnlessActor"))
-	{
-		std::string required = props.get("hiddenUnlessActor");
-		if (pLocation && !pLocation->findActor(required))
-			retVal = true;
-	}
-	return retVal || !props.getBool("visible", true);
+	return !props.getBool("visible", true);
 }
 
 void Glyph::setHidden(bool hidden)
@@ -388,14 +372,14 @@ bool Glyph::onTap(i32 numTaps)
 	return retVal;
 }
 
-bool Glyph::onDrop(observer_ptr<Glyph> pDroppedActor)
+bool Glyph::onDrop(observer_ptr<Glyph> pDroppedGlyph)
 {
 	bool retVal = false;
-	bool canProcessDrop = pDroppedActor && (pDroppedActor != this) && pLocation;
+	bool canProcessDrop = pDroppedGlyph && (pDroppedGlyph != this) && pLocation;
 
-	if (canProcessDrop && props.has("onDropped") && pLocation->getWorld())
+	if (canProcessDrop && props.has("onDrop") && pLocation->getWorld())
 	{
-		retVal = CommandRegistry::instance().execute(props.get("onDropped"), *pLocation->getWorld(), *this, 1, pDroppedActor);
+		retVal = CommandRegistry::instance().execute(props.get("onDrop"), *pLocation->getWorld(), *this, 1, pDroppedGlyph);
 	}
 
 	if (!retVal && canProcessDrop)
@@ -404,29 +388,29 @@ bool Glyph::onDrop(observer_ptr<Glyph> pDroppedActor)
 		for (uindex i = 0; i < toggleTriggers.size(); ++i)
 		{
 			const auto& trig = toggleTriggers[i];
-			if (pDroppedActor->getName() == trig)
+			if (pDroppedGlyph->getName() == trig)
 			{
 				props.setBool("toggleTriggered", true);
-				bool keepDroppedActor = props.getBool("toggleTriggerKeep", false);
-				if (keepDroppedActor)
+				bool keepDroppedGlyph = props.getBool("toggleTriggerKeep", false);
+				if (keepDroppedGlyph)
 				{
-					pLocation->takeActor(pDroppedActor);
-					pLocation->reparentActor(pDroppedActor, this);
-					pDroppedActor->setWorldPos(getWorldPos());
-					pDroppedActor->setHidden(true);
-					pDroppedActor->props.set("container", getName());
-					pDroppedActor->props.set("location", pLocation->getName());
+					pLocation->takeGlyph(pDroppedGlyph);
+					pLocation->reparentGlyph(pDroppedGlyph, this);
+					pDroppedGlyph->setWorldPos(getWorldPos());
+					pDroppedGlyph->setHidden(true);
+					pDroppedGlyph->props.set("container", getName());
+					pDroppedGlyph->props.set("location", pLocation->getName());
 					props.setBool("toggled", true);
 					onPlace();
 				}
 				else
 				{
-					pDroppedActor->setHidden(true);
-					pDroppedActor->props.set("container", "consumed");
-					pDroppedActor->props.set("location", "");
-					if (pDroppedActor->getLocation())
-						pDroppedActor->getLocation()->removeActor(pDroppedActor);
-					pDroppedActor->setLocation(nullptr);
+					pDroppedGlyph->setHidden(true);
+					pDroppedGlyph->props.set("container", "consumed");
+					pDroppedGlyph->props.set("location", "");
+					if (pDroppedGlyph->getLocation())
+						pDroppedGlyph->getLocation()->removeGlyph(pDroppedGlyph);
+					pDroppedGlyph->setLocation(nullptr);
 					onTap(1);
 				}
 				retVal = true;
@@ -444,6 +428,23 @@ void Glyph::render(SDL_Renderer* pRenderer, f32 alpha)
 		if (isDrawBackground())
 			Glyph::renderCachedBlankBackground(bounds, alpha);
 		Glyph::renderCachedGlyph(getActiveGlyph(), bounds, getRotation(), isFlipHoriz(), isFlipVert(), alpha, props.get("tint"));
+	}
+}
+
+void Glyph::render(SDL_Renderer* pRenderer, const f32Point& rOffset, f32 scale, f32 alpha)
+{
+	if (!isHidden())
+	{
+		f32Point wp = getWorldPos();
+		f32Rectangle dst((wp.x + rOffset.x) * scale, (wp.y + rOffset.y) * scale, getWidth() * scale, getHeight() * scale);
+		if (isDrawBackground())
+			Glyph::renderCachedBlankBackground(dst, alpha);
+		Glyph::renderCachedGlyph(getActiveGlyph(), dst, getRotation(), isFlipHoriz(), isFlipVert(), alpha, props.get("tint"));
+		for (const auto& pChild : children)
+		{
+			if (pChild)
+				pChild->render(pRenderer, rOffset, scale, alpha);
+		}
 	}
 }
 
@@ -596,8 +597,7 @@ observer_ptr<SDL_Texture> Glyph::getCachedTexture(const std::string& rGlyphName,
 		}
 		else
 		{
-			auto applyTintToSurface = [&](SDL_Surface* pSurf)
-			{
+			auto applyTintToSurface = [&](SDL_Surface* pSurf) {
 				if (pSurf && !rTintHex.empty())
 				{
 					Color tint = Color::fromHex(rTintHex);

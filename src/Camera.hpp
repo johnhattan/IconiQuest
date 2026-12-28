@@ -12,9 +12,6 @@
  */
 
 #include "pch.hpp"
-#include <tweeny/tweeny.h>
-
-#include <tweeny/detail/easing/by-name.h>
 
 struct Camera
 {

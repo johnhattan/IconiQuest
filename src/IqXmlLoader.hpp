@@ -7,8 +7,8 @@
  * Location, Glyph, bounds, and property structures.
  */
 
-#include "World.hpp"
 #include "pch.hpp"
+#include "iqfwd.hpp"
 
 struct IqXmlLoader
 {

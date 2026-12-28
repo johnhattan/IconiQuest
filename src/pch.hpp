@@ -23,7 +23,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <fmt/format.h>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -134,7 +133,7 @@ private:
 };
 
 template <typename T, typename Derived> struct _pair2D
-{ // Base class for 2D pair types (e.g., Point, Size)
+{ // Base struct for 2D pair types (e.g., Point, Size)
 	_pair2D() = default;
 	_pair2D(T first, T second) {}
 
@@ -143,7 +142,7 @@ template <typename T, typename Derived> struct _pair2D
 	_pair2D(_pair2D&&) = default;
 	_pair2D& operator=(_pair2D&&) = default;
 
-	// Helper methods to access first/second via derived class
+	// Helper methods to access first/second via derived struct
 	T& first() { return static_cast<Derived&>(*this).first_impl(); }
 	const T& first() const { return static_cast<const Derived&>(*this).first_impl(); }
 	T& second() { return static_cast<Derived&>(*this).second_impl(); }
@@ -722,3 +721,23 @@ private:
 	std::unordered_map<std::string, std::string> _org;
 	std::unordered_map<std::string, std::string> _deltas;
 };
+
+// commonly-used underpinninings for the project
+#include <fmt/format.h>
+
+#include <lunasvg.h>
+#include <pugixml.hpp>
+
+#include <tweeny/tweeny.h>
+
+#include <tweeny/detail/easing/by-name.h>
+
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+
+#include "SDL3_gfxPrimitives.h"
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
+#include <SDL3_mixer/SDL_mixer.h>
+#include <SDL3_ttf/SDL_ttf.h>
