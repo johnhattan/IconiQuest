@@ -109,8 +109,8 @@ void parseEntityRecursive(
 
 		f32 relX = node.attribute("x").as_float(0.0f);
 		f32 relY = node.attribute("y").as_float(0.0f);
-		f32 width = node.attribute("w").as_float(node.attribute("width").as_float(48.0f));
-		f32 height = node.attribute("h").as_float(node.attribute("height").as_float(48.0f));
+		f32 width = node.attribute("width").as_float(48.0f);
+		f32 height = node.attribute("height").as_float(48.0f);
 
 		auto pGlyph = std::make_unique<Glyph>(name, pLocation, f32Point(relX, relY), f32Size(width, height));
 		pGlyph->props.setOrg("container", rContainerName);
@@ -124,7 +124,7 @@ void parseEntityRecursive(
 		if (node.attribute("glyph"))
 			pGlyph->props.setOrg("glyph", stripGlyphExtension(node.attribute("glyph").as_string()));
 
-		copyNodeAttributes(node, pGlyph->props, { "name", "x", "y", "w", "h", "width", "height", "hidden", "visible", "glyph", "location", "onTap", "onDrop" });
+		copyNodeAttributes(node, pGlyph->props, { "name", "x", "y", "width", "height", "hidden", "visible", "glyph", "location", "onTap", "onDrop" });
 
 		if (node.attribute("onTap"))
 			parseTapHandler(node.attribute("onTap").as_string(), pGlyph->props);
@@ -157,7 +157,7 @@ f32Rectangle deriveBoundsFromGlyphs(const Location& rLocation, const f32Point& r
 				hasGlyph = true;
 			}
 			else
-				bounds = bounds.Union(boundsGlyph);
+				bounds = bounds.unionWith(boundsGlyph);
 		}
 	}
 
@@ -185,10 +185,10 @@ void parseLocationNode(World& rWorld, pugi::xml_node locationNode)
 
 		f32 locationX = locationNode.attribute("x").as_float(0.0f);
 		f32 locationY = locationNode.attribute("y").as_float(0.0f);
-		f32 locationW = locationNode.attribute("w").as_float(locationNode.attribute("width").as_float(0.0f));
-		f32 locationH = locationNode.attribute("h").as_float(locationNode.attribute("height").as_float(0.0f));
+		f32 locationW = locationNode.attribute("width").as_float(0.0f);
+		f32 locationH = locationNode.attribute("height").as_float(0.0f);
 
-		copyNodeAttributes(locationNode, pLocation->props, { "name", "x", "y", "w", "h", "width", "height", "startup" });
+		copyNodeAttributes(locationNode, pLocation->props, { "name", "x", "y", "width", "height", "startup" });
 
 		pLocation->props.setOrg("x", fmt::format("{}", locationX));
 		pLocation->props.setOrg("y", fmt::format("{}", locationY));
@@ -198,9 +198,9 @@ void parseLocationNode(World& rWorld, pugi::xml_node locationNode)
 			parseEntityRecursive(child, pLocation.get(), nullptr, name);
 
 		if (locationW > 0.0f && locationH > 0.0f)
-			pLocation->setBounds(f32Rectangle(locationX, locationY, locationW, locationH));
+			pLocation->setOrgBounds(f32Rectangle(locationX, locationY, locationW, locationH));
 		else
-			pLocation->setBounds(deriveBoundsFromGlyphs(*pLocation, locationOrigin));
+			pLocation->setOrgBounds(deriveBoundsFromGlyphs(*pLocation, locationOrigin));
 
 		rWorld.addLocation(std::move(pLocation));
 	}
@@ -211,23 +211,6 @@ std::string toLower(std::string value)
 	for (char& rChar : value)
 		rChar = (char)std::tolower((unsigned char)rChar);
 	return value;
-}
-
-observer_ptr<Pod> findPodByName(World& rWorld, const std::string& rPodName)
-{
-	observer_ptr<Pod> retVal = nullptr;
-	std::string podName = toLower(rPodName);
-	auto& rPods = rWorld.getPods();
-	for (uindex i = 0; (i < rPods.size()) && !retVal; ++i)
-	{
-		if (rPods[i])
-		{
-			std::string existingName = toLower(rPods[i]->name);
-			if (!existingName.empty() && existingName == podName)
-				retVal = rPods[i].get();
-		}
-	}
-	return retVal;
 }
 
 PodCorner resolvePodCorner(PodCorner fallback, const std::string& rX, const std::string& rY)
@@ -262,7 +245,7 @@ PodCorner resolvePodCorner(PodCorner fallback, const std::string& rX, const std:
 void parsePodNode(World& rWorld, pugi::xml_node podNode)
 {
 	std::string podName = podNode.attribute("name").as_string();
-	observer_ptr<Pod> pPod = findPodByName(rWorld, podName);
+	observer_ptr<Pod> pPod = rWorld.findPod(podName);
 	if (!pPod)
 	{
 		std::string glyphName = stripGlyphExtension(podNode.attribute("glyph").as_string());
@@ -300,13 +283,13 @@ void parsePodNode(World& rWorld, pugi::xml_node podNode)
 			std::string slotName = slotNode.attribute("name").as_string();
 			f32 sx = slotNode.attribute("x").as_float(0.0f);
 			f32 sy = slotNode.attribute("y").as_float(0.0f);
-			f32 sw = slotNode.attribute("w").as_float(slotNode.attribute("width").as_float(44.0f));
-			f32 sh = slotNode.attribute("h").as_float(slotNode.attribute("height").as_float(44.0f));
+			f32 sw = slotNode.attribute("width").as_float(44.0f);
+			f32 sh = slotNode.attribute("height").as_float(44.0f);
 			auto pSlot = std::make_unique<Glyph>(slotName, pPod.get(), f32Point(sx, sy), f32Size(sw, sh));
 			if (slotNode.attribute("glyph"))
 				pSlot->props.setOrg("glyph", stripGlyphExtension(slotNode.attribute("glyph").as_string()));
-			copyNodeAttributes(slotNode, pSlot->props, { "name", "x", "y", "w", "h", "width", "height", "glyph" });
-			pPod->glyphs.push_back(std::move(pSlot));
+			copyNodeAttributes(slotNode, pSlot->props, { "name", "x", "y", "width", "height", "glyph" });
+			pPod->addGlyph(std::move(pSlot));
 		}
 	}
 
@@ -413,8 +396,8 @@ namespace
 		f32Point pos = rGlyph.getPos();
 		node.append_attribute("x") = formatFloat(pos.x).c_str();
 		node.append_attribute("y") = formatFloat(pos.y).c_str();
-		node.append_attribute("w") = formatFloat(rGlyph.getWidth()).c_str();
-		node.append_attribute("h") = formatFloat(rGlyph.getHeight()).c_str();
+		node.append_attribute("width") = formatFloat(rGlyph.getWidth()).c_str();
+		node.append_attribute("height") = formatFloat(rGlyph.getHeight()).c_str();
 
 		if (rGlyph.isHidden())
 			node.append_attribute("visible") = "false";
@@ -422,7 +405,7 @@ namespace
 		for (const std::string& rKey : rGlyph.props.allKeys())
 		{
 			if (rKey != "name" && rKey != "id" && rKey != "x" && rKey != "y" &&
-			    rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height" &&
+			    rKey != "width" && rKey != "height" &&
 			    rKey != "container" && rKey != "location" && rKey != "visible" && rKey != "hidden")
 			{
 				node.append_attribute(rKey.c_str()) = rGlyph.props.get(rKey).c_str();
@@ -475,7 +458,7 @@ namespace
 
 			for (const std::string& rKey : rPod.props.allKeys())
 			{
-				if (rKey != "name" && rKey != "glyph" && rKey != "width" && rKey != "height" && rKey != "x" && rKey != "y")
+				if (rKey != "name" && rKey != "glyph" && rKey != "width" && rKey != "height" && rKey != "x" && rKey != "y" && rKey != "onDrop")
 					podNode.append_attribute(rKey.c_str()) = rPod.props.get(rKey).c_str();
 			}
 
@@ -486,18 +469,18 @@ namespace
 					pugi::xml_node slotNode = podNode.append_child("glyph");
 					if (!pSlot->getName().empty())
 						slotNode.append_attribute("name") = pSlot->getName().c_str();
-					f32Rectangle sb = pSlot->getBounds();
-					slotNode.append_attribute("x") = formatFloat(sb.x).c_str();
-					slotNode.append_attribute("y") = formatFloat(sb.y).c_str();
-					slotNode.append_attribute("w") = formatFloat(sb.w).c_str();
-					slotNode.append_attribute("h") = formatFloat(sb.h).c_str();
+					f32Point sp = pSlot->getPos();
+					slotNode.append_attribute("x") = formatFloat(sp.x).c_str();
+					slotNode.append_attribute("y") = formatFloat(sp.y).c_str();
+					slotNode.append_attribute("width") = formatFloat(pSlot->getWidth()).c_str();
+					slotNode.append_attribute("height") = formatFloat(pSlot->getHeight()).c_str();
 					std::string gName = pSlot->props.get("glyph");
 					if (!gName.empty())
 						slotNode.append_attribute("glyph") = gName.c_str();
 
 					for (const std::string& rKey : pSlot->props.allKeys())
 					{
-						if (rKey != "name" && rKey != "x" && rKey != "y" && rKey != "w" && rKey != "h" &&
+						if (rKey != "name" && rKey != "x" && rKey != "y" &&
 						    rKey != "width" && rKey != "height" && rKey != "glyph")
 						{
 							slotNode.append_attribute(rKey.c_str()) = pSlot->props.get(rKey).c_str();
@@ -540,13 +523,13 @@ namespace
 				f32Rectangle bounds = pLoc->getBounds();
 				locNode.append_attribute("x") = formatFloat(bounds.x).c_str();
 				locNode.append_attribute("y") = formatFloat(bounds.y).c_str();
-				locNode.append_attribute("w") = formatFloat(bounds.w).c_str();
-				locNode.append_attribute("h") = formatFloat(bounds.h).c_str();
+				locNode.append_attribute("width") = formatFloat(bounds.w).c_str();
+				locNode.append_attribute("height") = formatFloat(bounds.h).c_str();
 
 				for (const std::string& rKey : pLoc->props.allKeys())
 				{
 					if (rKey != "name" && rKey != "id" && rKey != "x" && rKey != "y" &&
-					    rKey != "w" && rKey != "h" && rKey != "width" && rKey != "height")
+					    rKey != "width" && rKey != "height")
 					{
 						locNode.append_attribute(rKey.c_str()) = pLoc->props.get(rKey).c_str();
 					}

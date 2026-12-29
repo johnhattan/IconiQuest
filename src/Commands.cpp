@@ -437,10 +437,11 @@ namespace
 		};
 
 		World& world;
-		Glyph& rootGlyph;
+		observer_ptr<Glyph> pRootGlyph;
+		observer_ptr<GlyphContainer> pRootLocation;
 		observer_ptr<Glyph> pDroppedGlyph;
 		i32 numTaps;
-		const std::function<bool(Glyph&, const std::string&, const std::vector<std::string>&, const std::unordered_map<std::string, std::string>&)>& commandInvoker;
+		const std::function<bool(observer_ptr<Glyph>, observer_ptr<GlyphContainer>, const std::string&, const std::vector<std::string>&, const std::unordered_map<std::string, std::string>&)>& commandInvoker;
 		std::unordered_map<std::string, std::string> locals;
 		bool hasParseError = false;
 
@@ -455,7 +456,7 @@ namespace
 		observer_ptr<Glyph> findGlyph(const std::string& rName) const
 		{
 			observer_ptr<Glyph> retVal = nullptr;
-			observer_ptr<Location> pLocation = rootGlyph.getLocation();
+			observer_ptr<GlyphContainer> pLocation = pRootGlyph ? pRootGlyph->getLocation() : pRootLocation;
 			if (!pLocation)
 				pLocation = world.getCurrentLocation();
 			if (pLocation && !rName.empty())
@@ -513,8 +514,14 @@ namespace
 					outValue = world.getProps().get(propertyName);
 					retVal = true;
 				}
-				else if (objectLower == "this" || objectName == rootGlyph.getName() || objectName == rootGlyph.getId())
-					retVal = tryGetGlyphPropertyForScript(rootGlyph, propertyName, outValue, outExists);
+				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
+					retVal = tryGetGlyphPropertyForScript(*pRootGlyph, propertyName, outValue, outExists);
+				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
+				{
+					outExists = pRootLocation->props.has(propertyName);
+					outValue = pRootLocation->props.get(propertyName);
+					retVal = true;
+				}
 				else if (objectLower == "dropped" && pDroppedGlyph)
 					retVal = tryGetGlyphPropertyForScript(*pDroppedGlyph, propertyName, outValue, outExists);
 				else if (objectLower == "dropped")
@@ -542,9 +549,14 @@ namespace
 					world.getProps().set(propertyName, rValue);
 					retVal = true;
 				}
-				else if (objectLower == "this" || objectName == rootGlyph.getName() || objectName == rootGlyph.getId())
+				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
 				{
-					rootGlyph.props.set(propertyName, rValue);
+					pRootGlyph->props.set(propertyName, rValue);
+					retVal = true;
+				}
+				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
+				{
+					pRootLocation->props.set(propertyName, rValue);
 					retVal = true;
 				}
 				else if (objectLower == "dropped" && pDroppedGlyph)
@@ -578,9 +590,14 @@ namespace
 					world.getProps().remove(propertyName);
 					retVal = true;
 				}
-				else if (objectLower == "this" || objectName == rootGlyph.getName() || objectName == rootGlyph.getId())
+				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
 				{
-					rootGlyph.props.remove(propertyName);
+					pRootGlyph->props.remove(propertyName);
+					retVal = true;
+				}
+				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
+				{
+					pRootLocation->props.remove(propertyName);
 					retVal = true;
 				}
 				else if (objectLower == "dropped" && pDroppedGlyph)
@@ -814,7 +831,7 @@ namespace
 						observer_ptr<Glyph> pSubj = nullptr;
 						if (firstLower == "has")
 						{
-							pSubj = &rootGlyph;
+							pSubj = pRootGlyph;
 							handledHas = true;
 						}
 						else if (firstLower.size() > 4 && firstLower.compare(firstLower.size() - 4, 4, ".has") == 0)
@@ -978,7 +995,7 @@ namespace
 
 			if (!tokens.empty())
 			{
-				Glyph* pTarget = &rootGlyph;
+				observer_ptr<Glyph> pTarget = pRootGlyph;
 				std::string commandName = tokens[0];
 				std::string objectName;
 				std::string memberName;
@@ -1027,7 +1044,7 @@ namespace
 						kwargs[rKey] = resolved.isKnown ? resolved.text : stripQuotes(rValueToken);
 					}
 
-					retVal = commandInvoker(*pTarget, commandName, args, kwargs);
+					retVal = commandInvoker(pTarget, pTarget ? pTarget->getLocation() : pRootLocation, commandName, args, kwargs);
 				}
 			}
 			return retVal;
@@ -1236,9 +1253,12 @@ namespace
 		if (!rCtx.args.empty())
 		{
 			const std::string& rDest = rCtx.args[0];
-			f32 time = rCtx.getFloat("time", rCtx.glyph.props.getFloat("relocaterDestTime", 0.75f));
-			std::string easing = rCtx.get("ease", rCtx.glyph.props.get("relocaterDestEasing", "linear"));
-			std::string sound = rCtx.get("sound", rCtx.glyph.props.get("soundRelocate", ""));
+			f32 defaultTime = rCtx.pGlyph ? rCtx.pGlyph->props.getFloat("relocaterDestTime", 0.75f) : 0.75f;
+			std::string defaultEasing = rCtx.pGlyph ? rCtx.pGlyph->props.get("relocaterDestEasing", "linear") : "linear";
+			std::string defaultSound = rCtx.pGlyph ? rCtx.pGlyph->props.get("soundRelocate", "") : "";
+			f32 time = rCtx.getFloat("time", defaultTime);
+			std::string easing = rCtx.get("ease", defaultEasing);
+			std::string sound = rCtx.get("sound", defaultSound);
 			if (!sound.empty())
 				AudioEngine::instance().playSfx(sound);
 			rCtx.world.changeLocation(rDest, time, easing);
@@ -1261,30 +1281,30 @@ namespace
 	bool cmdMoveRelative(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.args.size() >= 2)
+		if (rCtx.pGlyph && rCtx.args.size() >= 2)
 		{
 			try
 			{
 				f32 deltaX = std::stof(rCtx.args[0]);
 				f32 deltaY = std::stof(rCtx.args[1]);
 				bool reversible = rCtx.get("reversible", "false") == "true";
-				bool moved = rCtx.glyph.props.getBool("moved", false);
+				bool moved = rCtx.pGlyph->props.getBool("moved", false);
 				bool shouldMove = true;
 
 				if (shouldMove)
 				{
-					f32Point target = rCtx.glyph.getPos();
+					f32Point target = rCtx.pGlyph->getPos();
 					if (reversible)
 					{
 						if (moved)
-							target = rCtx.glyph.getOrgPos();
+							target = rCtx.pGlyph->getOrgPos();
 						else
-							target = rCtx.glyph.getOrgPos() + f32Point(deltaX, deltaY);
+							target = rCtx.pGlyph->getOrgPos() + f32Point(deltaX, deltaY);
 					}
 					else
-						target = rCtx.glyph.getPos() + f32Point(deltaX, deltaY);
+						target = rCtx.pGlyph->getPos() + f32Point(deltaX, deltaY);
 
-					f32Point start = rCtx.glyph.getPos();
+					f32Point start = rCtx.pGlyph->getPos();
 					f32Point distance = target - start;
 					f32 moveDistance = std::sqrt(distance.x * distance.x + distance.y * distance.y);
 					f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
@@ -1292,8 +1312,8 @@ namespace
 					std::string easing = rCtx.get("ease", "linear");
 					std::string sound = rCtx.get("sound", "");
 
-					rCtx.glyph.animateTo(target, duration, easing);
-					rCtx.glyph.props.setBool("moved", reversible ? !moved : true);
+					rCtx.pGlyph->animateTo(target, duration, easing);
+					rCtx.pGlyph->props.setBool("moved", reversible ? !moved : true);
 					if (!sound.empty())
 						AudioEngine::instance().playSfx(sound);
 					retVal = true;
@@ -1309,14 +1329,14 @@ namespace
 	bool cmdMove(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.args.size() >= 2)
+		if (rCtx.pGlyph && rCtx.args.size() >= 2)
 		{
 			try
 			{
 				f32 x = std::stof(rCtx.args[0]);
 				f32 y = std::stof(rCtx.args[1]);
 				f32Point target(x, y);
-				f32Point start = rCtx.glyph.getPos();
+				f32Point start = rCtx.pGlyph->getPos();
 				f32Point distance = target - start;
 				f32 moveDistance = std::sqrt(distance.x * distance.x + distance.y * distance.y);
 				f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
@@ -1324,7 +1344,7 @@ namespace
 				std::string easing = rCtx.get("ease", "linear");
 				std::string sound = rCtx.get("sound", "");
 
-				rCtx.glyph.animateTo(target, duration, easing);
+				rCtx.pGlyph->animateTo(target, duration, easing);
 				if (!sound.empty())
 					AudioEngine::instance().playSfx(sound);
 				retVal = true;
@@ -1339,13 +1359,13 @@ namespace
 	bool cmdResize(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.args.size() >= 2)
+		if (rCtx.pGlyph && rCtx.args.size() >= 2)
 		{
 			try
 			{
 				f32 w = std::stof(rCtx.args[0]);
 				f32 h = std::stof(rCtx.args[1]);
-				rCtx.glyph.setSize(w, h);
+				rCtx.pGlyph->setSize(w, h);
 				retVal = true;
 			} catch (...)
 			{
@@ -1365,28 +1385,28 @@ namespace
 			std::string target = toLower(rCtx.args[0]);
 			if (target == "dropped")
 				pAccepted = rCtx.pDroppedGlyph;
-			else if (rCtx.glyph.getLocation())
-				pAccepted = rCtx.glyph.getLocation()->findGlyph(rCtx.args[0]);
+			else if (rCtx.pGlyph && rCtx.pGlyph->getLocation())
+				pAccepted = rCtx.pGlyph->getLocation()->findGlyph(rCtx.args[0]);
 		}
 		else
 			std::cerr << "[Commands] Script parse error: take requires a target glyph argument." << std::endl;
 
-		if (pAccepted && pAccepted != &rCtx.glyph)
+		if (rCtx.pGlyph && pAccepted && pAccepted != rCtx.pGlyph)
 		{
-			observer_ptr<Location> pTargetLoc = rCtx.glyph.getLocation();
-			if (pTargetLoc && !rCtx.glyph.isDescendantOf(pAccepted))
+			observer_ptr<GlyphContainer> pTargetLoc = rCtx.pGlyph->getLocation();
+			if (pTargetLoc && !rCtx.pGlyph->isDescendantOf(pAccepted))
 			{
 				bool reposition = rCtx.get("reposition", "true") == "true";
 				bool resize = rCtx.get("resize", "false") == "true";
-				f32Point targetWorldPos = rCtx.glyph.getWorldPos();
-				f32 targetWidth = rCtx.glyph.getWidth();
-				f32 targetHeight = rCtx.glyph.getHeight();
+				f32Point targetWorldPos = rCtx.pGlyph->getWorldPos();
+				f32 targetWidth = rCtx.pGlyph->getWidth();
+				f32 targetHeight = rCtx.pGlyph->getHeight();
 
 				pTargetLoc->takeGlyph(pAccepted);
-				retVal = pTargetLoc->reparentGlyph(pAccepted, &rCtx.glyph);
+				retVal = pTargetLoc->reparentGlyph(pAccepted, rCtx.pGlyph);
 				if (retVal)
 				{
-					pAccepted->props.set("container", rCtx.glyph.getName());
+					pAccepted->props.set("container", rCtx.pGlyph->getName());
 					pAccepted->props.set("location", pTargetLoc->getName());
 					if (reposition)
 						pAccepted->setWorldPos(targetWorldPos);
@@ -1400,31 +1420,36 @@ namespace
 
 	bool cmdToggle(CommandContext& rCtx)
 	{
-		bool toggled = rCtx.glyph.props.getBool("toggled", false);
-		rCtx.glyph.props.setBool("toggled", !toggled);
-		return true;
+		bool retVal = false;
+		if (rCtx.pGlyph)
+		{
+			bool toggled = rCtx.pGlyph->props.getBool("toggled", false);
+			rCtx.pGlyph->props.setBool("toggled", !toggled);
+			retVal = true;
+		}
+		return retVal;
 	}
 
 	bool cmdGive(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (!rCtx.args.empty() && rCtx.glyph.getLocation())
+		if (rCtx.pGlyph && !rCtx.args.empty() && rCtx.pGlyph->getLocation())
 		{
-			observer_ptr<Glyph> pRecipient = rCtx.glyph.getLocation()->findGlyph(rCtx.args[0]);
-			if (pRecipient && pRecipient != &rCtx.glyph && !pRecipient->isDescendantOf(&rCtx.glyph))
+			observer_ptr<Glyph> pRecipient = rCtx.pGlyph->getLocation()->findGlyph(rCtx.args[0]);
+			if (pRecipient && pRecipient != rCtx.pGlyph && !pRecipient->isDescendantOf(rCtx.pGlyph))
 			{
-				observer_ptr<Location> pTargetLoc = pRecipient->getLocation();
+				observer_ptr<GlyphContainer> pTargetLoc = pRecipient->getLocation();
 				if (pTargetLoc)
 				{
 					f32Point targetWorldPos = pRecipient->getWorldPos();
-					pTargetLoc->takeGlyph(&rCtx.glyph);
-					retVal = pTargetLoc->reparentGlyph(&rCtx.glyph, pRecipient);
+					pTargetLoc->takeGlyph(rCtx.pGlyph);
+					retVal = pTargetLoc->reparentGlyph(rCtx.pGlyph, pRecipient);
 					if (retVal)
 					{
-						rCtx.glyph.props.set("container", pRecipient->getName());
-						rCtx.glyph.props.set("location", pTargetLoc->getName());
+						rCtx.pGlyph->props.set("container", pRecipient->getName());
+						rCtx.pGlyph->props.set("location", pTargetLoc->getName());
 						if (rCtx.get("reposition", "true") == "true")
-							rCtx.glyph.setWorldPos(targetWorldPos);
+							rCtx.pGlyph->setWorldPos(targetWorldPos);
 					}
 				}
 			}
@@ -1438,23 +1463,29 @@ namespace
 
 	bool cmdOnTap(CommandContext& rCtx)
 	{
-		return rCtx.glyph.onTap(rCtx.numTaps);
+		bool retVal = false;
+		if (rCtx.pGlyph)
+			retVal = rCtx.pGlyph->onTap(rCtx.numTaps);
+		return retVal;
 	}
 
 	bool cmdOnDrop(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		observer_ptr<Glyph> pDropItem = rCtx.pDroppedGlyph;
-		if (!rCtx.args.empty())
+		if (rCtx.pGlyph)
 		{
-			std::string argLower = toLower(rCtx.args[0]);
-			if (argLower == "dropped")
-				pDropItem = rCtx.pDroppedGlyph;
-			else if (rCtx.glyph.getLocation())
-				pDropItem = rCtx.glyph.getLocation()->findGlyph(rCtx.args[0]);
+			observer_ptr<Glyph> pDropItem = rCtx.pDroppedGlyph;
+			if (!rCtx.args.empty())
+			{
+				std::string argLower = toLower(rCtx.args[0]);
+				if (argLower == "dropped")
+					pDropItem = rCtx.pDroppedGlyph;
+				else if (rCtx.pGlyph->getLocation())
+					pDropItem = rCtx.pGlyph->getLocation()->findGlyph(rCtx.args[0]);
+			}
+			if (pDropItem)
+				retVal = rCtx.pGlyph->onDrop(pDropItem);
 		}
-		if (pDropItem)
-			retVal = rCtx.glyph.onDrop(pDropItem);
 		return retVal;
 	}
 
@@ -1542,7 +1573,7 @@ namespace
 		if (!notes.empty())
 		{
 			f32 duration = rCtx.getFloat("time", 0.0f);
-			rCtx.world.showNoteBubble(&rCtx.glyph, notes, duration);
+			rCtx.world.showNoteBubble(rCtx.pGlyph, notes, duration);
 			retVal = true;
 		}
 		return retVal;
@@ -1621,25 +1652,31 @@ bool CommandRegistry::hasCommand(const std::string& rName) const
 	return commands.find(rName) != commands.end();
 }
 
-bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, Glyph& rGlyph, i32 numTaps, observer_ptr<Glyph> pDroppedGlyph) const
+bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, observer_ptr<Glyph> pGlyph, observer_ptr<GlyphContainer> pLocation, i32 numTaps, observer_ptr<Glyph> pDroppedGlyph) const
 {
 	bool anyExecuted = false;
-	auto invokeCommand = [this, &rWorld, numTaps, pDroppedGlyph](Glyph& rTargetGlyph, const std::string& rCommandName, const std::vector<std::string>& rArgs,
+	observer_ptr<GlyphContainer> pEffectiveLoc = pLocation ? pLocation : (pGlyph ? pGlyph->getLocation() : nullptr);
+	auto invokeCommand = [this, &rWorld, numTaps, pDroppedGlyph](observer_ptr<Glyph> pTargetGlyph, observer_ptr<GlyphContainer> pTargetLoc, const std::string& rCommandName, const std::vector<std::string>& rArgs,
 	                         const std::unordered_map<std::string, std::string>& rKwargs) {
 		bool retVal = false;
 		std::string lowered = toLower(rCommandName);
 		auto it = commands.find(lowered);
 		if (it != commands.end())
 		{
-			CommandContext ctx{ rWorld, rTargetGlyph, rArgs, rKwargs, numTaps, pDroppedGlyph };
+			CommandContext ctx{ rWorld, pTargetGlyph, pTargetLoc, rArgs, rKwargs, numTaps, pDroppedGlyph };
 			retVal = it->second(ctx);
 		}
 		return retVal;
 	};
 
-	MiniInterpreter interpreter{ rWorld, rGlyph, pDroppedGlyph, numTaps, invokeCommand, {} };
+	MiniInterpreter interpreter{ rWorld, pGlyph, pEffectiveLoc, pDroppedGlyph, numTaps, invokeCommand, {} };
 	anyExecuted = interpreter.execute(rCommandLine);
 	return anyExecuted;
+}
+
+bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, Glyph& rGlyph, i32 numTaps, observer_ptr<Glyph> pDroppedGlyph) const
+{
+	return execute(rCommandLine, rWorld, &rGlyph, rGlyph.getLocation(), numTaps, pDroppedGlyph);
 }
 
 void CommandRegistry::registerDefaultCommands()

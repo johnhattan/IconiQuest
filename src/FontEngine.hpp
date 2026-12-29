@@ -36,7 +36,7 @@ struct FontEngine
 
 		if (initialized)
 		{
-			observer_ptr<TTF_Font> pFont(TTF_OpenFont(rFontPath.c_str(), (f32)pointSize));
+			TTF_Font* pFont = TTF_OpenFont(rFontPath.c_str(), (f32)pointSize);
 			if (pFont)
 			{
 				_pFont = pFont;
@@ -52,22 +52,16 @@ struct FontEngine
 
 	void shutdown()
 	{
-		for (auto& [key, pTexture] : _textCache)
-			if (pTexture)
-				SDL_DestroyTexture(pTexture.get());
-
-		_textCache.clear();
-
 		if (_pFont)
 		{
-			TTF_CloseFont(_pFont.get());
+			TTF_CloseFont(_pFont);
 			_pFont = nullptr;
 		}
 
 		TTF_Quit();
 	}
 
-	void renderText(observer_ptr<SDL_Renderer> pRenderer, const std::string& rText, const f32Point& rPos, const struct Color& rColor)
+	void renderText(SDL_Renderer* pRenderer, const std::string& rText, const f32Point& rPos, const struct Color& rColor)
 	{
 		bool canRender = _pFont && pRenderer && !rText.empty();
 
@@ -76,21 +70,21 @@ struct FontEngine
 			std::string unescaped = unescapeText(rText);
 
 			SDL_Color color = { rColor.r, rColor.g, rColor.b, rColor.a };
-			observer_ptr<SDL_Surface> pSurface(TTF_RenderText_Blended(_pFont.get(), unescaped.c_str(), unescaped.length(), color));
+			observer_ptr<SDL_Surface> pSurface(TTF_RenderText_Blended(_pFont, unescaped.c_str(), unescaped.length(), color));
 
 			if (pSurface)
 			{
-				observer_ptr<SDL_Texture> pTexture(SDL_CreateTextureFromSurface(pRenderer.get(), pSurface.get()));
+				SDL_Texture* pTexture = SDL_CreateTextureFromSurface(pRenderer, pSurface.get());
 				SDL_DestroySurface(pSurface.get());
 
 				if (pTexture)
 				{
 					f32 w = 0.0f, h = 0.0f;
-					SDL_GetTextureSize(pTexture.get(), &w, &h);
+					SDL_GetTextureSize(pTexture, &w, &h);
 					SDL_FRect dstRect = { rPos.x, rPos.y, w, h };
 
-					SDL_RenderTexture(pRenderer.get(), pTexture.get(), NULL, &dstRect);
-					SDL_DestroyTexture(pTexture.get());
+					SDL_RenderTexture(pRenderer, pTexture, NULL, &dstRect);
+					SDL_DestroyTexture(pTexture);
 				}
 				else
 					std::cerr << "[FontEngine] Failed to create text texture: " << SDL_GetError() << std::endl;
@@ -100,7 +94,7 @@ struct FontEngine
 		}
 	}
 
-	void renderText(observer_ptr<SDL_Renderer> pRenderer, const std::string& rText, const f32Rectangle& rRect, const struct Color& rColor, bool centered = false, f32 scale = 1.0f)
+	void renderText(SDL_Renderer* pRenderer, const std::string& rText, const f32Rectangle& rRect, const struct Color& rColor, bool centered = false, f32 scale = 1.0f)
 	{
 		bool canRender = _pFont && pRenderer && !rText.empty();
 
@@ -122,7 +116,7 @@ struct FontEngine
 			if (!lines.empty())
 			{
 				SDL_Color color = { rColor.r, rColor.g, rColor.b, rColor.a };
-				i32 lineHeight = TTF_GetFontHeight(_pFont.get());
+				i32 lineHeight = TTF_GetFontHeight(_pFont);
 
 				// Calculate total height based on actual rendered lines
 				f32 totalHeight = 0.0f;
@@ -137,7 +131,7 @@ struct FontEngine
 					}
 					else
 					{
-						observer_ptr<SDL_Surface> pTestSurface(TTF_RenderText_Blended(_pFont.get(), rLine.c_str(), rLine.length(), color));
+						observer_ptr<SDL_Surface> pTestSurface(TTF_RenderText_Blended(_pFont, rLine.c_str(), rLine.length(), color));
 						if (pTestSurface)
 						{
 							f32 h = (f32)pTestSurface->h * scale;
@@ -165,16 +159,16 @@ struct FontEngine
 					// Render blank lines as a space so they maintain proper height
 					const std::string& renderLine = rLine.empty() ? " " : rLine;
 
-					observer_ptr<SDL_Surface> pSurface(TTF_RenderText_Blended(_pFont.get(), renderLine.c_str(), renderLine.length(), color));
+					observer_ptr<SDL_Surface> pSurface(TTF_RenderText_Blended(_pFont, renderLine.c_str(), renderLine.length(), color));
 					if (pSurface)
 					{
-						observer_ptr<SDL_Texture> pTexture(SDL_CreateTextureFromSurface(pRenderer.get(), pSurface.get()));
+						SDL_Texture* pTexture = SDL_CreateTextureFromSurface(pRenderer, pSurface.get());
 						SDL_DestroySurface(pSurface.get());
 
 						if (pTexture)
 						{
 							f32 w = 0.0f, h = 0.0f;
-							SDL_GetTextureSize(pTexture.get(), &w, &h);
+							SDL_GetTextureSize(pTexture, &w, &h);
 							w *= scale;
 							h *= scale;
 
@@ -183,8 +177,8 @@ struct FontEngine
 								x = rRect.x + (rRect.w - w) * 0.5f;
 
 							SDL_FRect dstRect = { x, currentY, w, h };
-							SDL_RenderTexture(pRenderer.get(), pTexture.get(), NULL, &dstRect);
-							SDL_DestroyTexture(pTexture.get());
+							SDL_RenderTexture(pRenderer, pTexture, NULL, &dstRect);
+							SDL_DestroyTexture(pTexture);
 						}
 					}
 
@@ -208,7 +202,7 @@ struct FontEngine
 				if (!line.empty())
 				{
 					i32 w = 0;
-					TTF_MeasureString(_pFont.get(), line.c_str(), line.length(), 0, &w, nullptr);
+					TTF_MeasureString(_pFont, line.c_str(), line.length(), 0, &w, nullptr);
 					maxWidth = std::max(maxWidth, w);
 				}
 			}
@@ -224,7 +218,7 @@ struct FontEngine
 		if (_pFont && !rText.empty())
 		{
 			std::string unescaped = unescapeText(rText);
-			i32 lineHeight = TTF_GetFontHeight(_pFont.get());
+			i32 lineHeight = TTF_GetFontHeight(_pFont);
 
 			// Count lines
 			i32 lineCount = 1;
@@ -261,6 +255,5 @@ private:
 		return result;
 	}
 
-	observer_ptr<TTF_Font> _pFont;
-	std::unordered_map<std::string, observer_ptr<SDL_Texture>> _textCache;
+	TTF_Font* _pFont = nullptr;
 };

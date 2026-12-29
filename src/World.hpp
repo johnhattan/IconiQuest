@@ -11,20 +11,15 @@
  * transitions to its handleMouse* methods.
  */
 
+#include "pch.hpp"
+
 #include "Camera.hpp"
+#include "Editor.hpp"
 #include "Pod.hpp"
 #include "iqfwd.hpp"
-#include "pch.hpp"
 
 struct World
 {
-	enum struct EditFocus
-	{
-		None,
-		World,
-		Pod
-	};
-
 	std::string worldPath;
 	std::string assetsDir;
 	std::string gameAssetsRoot;
@@ -36,12 +31,8 @@ struct World
 	Camera camera;
 	observer_ptr<Glyph> glyphBeingDragged;
 	f32Point dragOffset;
-	bool draggedFromPod = false;
 	f32Point mouseScreenPos;
 	observer_ptr<Glyph> clickedGlyph;
-	observer_ptr<Glyph> selectedGlyph;
-	observer_ptr<Location> selectedLocation;
-	bool worldOverview = false;
 	std::string pendingWorldLoad;
 	f32Point clickStartPos;
 	f32 dragThreshold = 10.0f; // pixels
@@ -49,12 +40,7 @@ struct World
 	std::vector<std::string> activeNotes;
 	f32 noteTimer = 0.0f;
 	bool podPointerCaptured = false;
-	std::unordered_map<std::string, std::vector<observer_ptr<Glyph>>> podItems;
-	std::unordered_map<Glyph*, f32Size> podOriginalSizes;
 	std::vector<std::unique_ptr<Pod>> pods;
-	EditFocus editFocus = EditFocus::None;
-	bool editFocusLocked = false;
-	std::string editFocusedPodName;
 
 	World();
 	~World();
@@ -93,24 +79,20 @@ struct World
 	void handleMouseMove(const f32Point& rScreenPt);
 	observer_ptr<Glyph> pickGlyphAtPoint(const f32Point& rScreenPt) const;
 	observer_ptr<Glyph> pickPodGlyphAtPoint(const f32Point& rScreenPt) const;
-	bool detachGlyphFromPod(const observer_ptr<Glyph> pGlyph, bool restoreSize = true);
-	void renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode);
-	void clearEditFocus();
-	void lockEditFocusToWorld();
-	void lockEditFocusToPod(const std::string& rPodName);
-	bool canEditWorld() const;
-	bool canEditPod(const std::string& rPodName) const;
+	void renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode, const EditorState& rEditor);
 
 	void update(f32 dt);
-	void render(SDL_Renderer* pRenderer);
+	void render(SDL_Renderer* pRenderer, const EditorState* pEditor = nullptr);
 	f32Rectangle computeWorldBounds() const;
 
 	void setGameAssetsRoot(const std::string& rRoot) { gameAssetsRoot = rRoot; }
 	void setCurrentGame(const std::string& rGame) { currentGame = rGame; }
 	const std::string& getCurrentGame() const { return currentGame; }
+	u64 getGeneration() const { return _generation; }
 
 private:
-	bool mousePressed = false;
+	bool _mousePressed = false;
+	u64 _generation = 0;
 	void executePodHandler(Pod& rPod, const std::string& rPropName);
 	void executeLocationHandler(Location& rLocation, const std::string& rPropName);
 	bool executeGlyphHandler(Glyph& rGlyph, const std::string& rPropName);

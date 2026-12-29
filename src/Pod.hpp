@@ -11,10 +11,10 @@
  * into physical renderer pixels.
  */
 
-#include "Glyph.hpp"
-#include "Location.hpp"
-#include "iqfwd.hpp"
 #include "pch.hpp"
+
+#include "Glyph.hpp"
+#include "iqfwd.hpp"
 
 enum struct PodCorner
 {
@@ -24,34 +24,9 @@ enum struct PodCorner
 	BottomRight
 };
 
-struct Pod : public Location
+struct Pod : public GlyphContainer
 {
-	~Pod();
-	Pod(Pod&& other) noexcept
-	    : Location(std::move(other)),
-	      corner(other.corner),
-	      expandedWidth(other.expandedWidth),
-	      expandedHeight(other.expandedHeight),
-	      glyphName(std::move(other.glyphName)),
-	      easingName(std::move(other.easingName)),
-	      onDrop(std::move(other.onDrop)),
-	      definedInMap(other.definedInMap),
-	      isExpanded(other.isExpanded),
-	      animationProgress(other.animationProgress),
-	      iconSize(other.iconSize),
-	      animationDuration(other.animationDuration),
-	      cornerPadding(other.cornerPadding),
-	      easing(std::move(other.easing))
-	{
-		for (auto& pSlot : glyphs)
-		{
-			if (pSlot)
-				pSlot->pLocation = this;
-		}
-	}
-	Pod& operator=(Pod&&) noexcept = default;
-	Pod(const Pod&) = nullfn;
-	Pod& operator=(const Pod&) = nullfn;
+	~Pod() override = default;
 
 	PodCorner corner;
 	f32 expandedWidth;
@@ -69,7 +44,7 @@ struct Pod : public Location
 	tweeny::easing::byNameEasing easing;
 
 	Pod(PodCorner c, f32 w, f32 h, const std::string& rGlyph, const std::string& rEasing = "linear") :
-	    Location("", nullptr),
+	    GlyphContainer(rGlyph, nullptr),
 	    corner(c),
 	    expandedWidth(w),
 	    expandedHeight(h),
@@ -77,7 +52,6 @@ struct Pod : public Location
 	    easingName(rEasing),
 	    easing(tweeny::easing::byName(rEasing))
 	{
-		name = rGlyph;
 	}
 
 	void update(f32 dt)
@@ -130,7 +104,7 @@ struct Pod : public Location
 
 			f32Point iconScreenPos((podRect.x + iconPosInPod.x) * dpiScale, (podRect.y + iconPosInPod.y) * dpiScale);
 			f32Rectangle iconRect(iconScreenPos.x, iconScreenPos.y, iconSize * dpiScale, iconSize * dpiScale);
-			Glyph::renderCachedGlyph(glyphName, iconRect);
+			GlyphCache::instance().renderGlyph(glyphName, iconRect);
 
 			// Render pod glyphs while pod is visible (animationProgress > 0), not just when expanded
 			if ((animationProgress > 0.01f) && (!glyphs.empty()))

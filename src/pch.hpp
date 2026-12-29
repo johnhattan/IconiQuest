@@ -103,6 +103,18 @@ template <typename T> struct observer_ptr
 	observer_ptr(std::nullptr_t) : _pointee(nullptr) {}
 	observer_ptr(T* pPointee) : _pointee(pPointee) {}
 
+	template <typename U>
+	    requires std::is_convertible_v<U*, T*>
+	observer_ptr(const observer_ptr<U>& rOther) noexcept : _pointee(rOther.get()) {}
+
+	template <typename U>
+	    requires std::is_convertible_v<U*, T*>
+	observer_ptr& operator=(const observer_ptr<U>& rOther) noexcept
+	{
+		_pointee = rOther.get();
+		return *this;
+	}
+
 	observer_ptr& operator=(std::nullptr_t)
 	{
 		_pointee = nullptr;
@@ -125,6 +137,9 @@ template <typename T> struct observer_ptr
 	bool operator==(std::nullptr_t) const { return _pointee == nullptr; }
 	bool operator==(const T* pOther) const { return _pointee == pOther; }
 	friend bool operator==(const T* pLhs, const observer_ptr& rRhs) { return pLhs == rRhs._pointee; }
+	template <typename U>
+	    requires requires(const T* a, const U* b) { a == b; }
+	bool operator==(const observer_ptr<U>& rOther) const { return _pointee == rOther.get(); }
 	bool operator==(const observer_ptr&) const = default;
 	auto operator<=>(const observer_ptr&) const = default;
 
@@ -295,29 +310,25 @@ template <typename T> struct Rectangle
 		h = rSize.height;
 	}
 
-	T Left() const { return x; }
-	T Top() const { return y; }
-	T Right() const { return x + w; }
-	T Bottom() const { return y + h; }
+	T left() const { return x; }
+	T top() const { return y; }
+	T right() const { return x + w; }
+	T bottom() const { return y + h; }
 
-	Point<T> LeftTop() const { return { Left(), Top() }; }
-	Point<T> RightTop() const { return { Right(), Top() }; }
-	Point<T> LeftBottom() const { return { Left(), Bottom() }; }
-	Point<T> RightBottom() const { return { Right(), Bottom() }; }
+	Point<T> leftTop() const { return { left(), top() }; }
+	Point<T> rightTop() const { return { right(), top() }; }
+	Point<T> leftBottom() const { return { left(), bottom() }; }
+	Point<T> rightBottom() const { return { right(), bottom() }; }
 
-	Point<T> Center() const { return { x + w * (T)0.5, y + h * (T)0.5 }; }
+	Point<T> center() const { return { x + w * (T)0.5, y + h * (T)0.5 }; }
 
-	Point<T> center() const { return Center(); }
-
-	bool Contains(const Point<T>& rPoint) const
+	bool contains(const Point<T>& rPoint) const
 	{
-		Rectangle normalized = Normalized();
-		return (rPoint.x >= normalized.Left()) && (rPoint.x <= normalized.Right()) && (rPoint.y >= normalized.Top()) && (rPoint.y <= normalized.Bottom());
+		Rectangle normalizedRect = normalized();
+		return (rPoint.x >= normalizedRect.left()) && (rPoint.x <= normalizedRect.right()) && (rPoint.y >= normalizedRect.top()) && (rPoint.y <= normalizedRect.bottom());
 	}
 
-	bool contains(const Point<T>& rPoint) const { return Contains(rPoint); }
-
-	Rectangle Normalized() const
+	Rectangle normalized() const
 	{
 		Rectangle retVal = *this;
 
@@ -336,40 +347,40 @@ template <typename T> struct Rectangle
 		return retVal;
 	}
 
-	Rectangle& NormalizeInPlace()
+	Rectangle& normalizeInPlace()
 	{
-		*this = Normalized();
+		*this = normalized();
 		return *this;
 	}
 
-	Rectangle Union(const Rectangle& rOther) const
+	Rectangle unionWith(const Rectangle& rOther) const
 	{
-		Rectangle a = Normalized();
-		Rectangle b = rOther.Normalized();
+		Rectangle a = normalized();
+		Rectangle b = rOther.normalized();
 
-		return FromMinMax(std::min(a.Left(), b.Left()), std::min(a.Top(), b.Top()), std::max(a.Right(), b.Right()), std::max(a.Bottom(), b.Bottom()));
+		return fromMinMax(std::min(a.left(), b.left()), std::min(a.top(), b.top()), std::max(a.right(), b.right()), std::max(a.bottom(), b.bottom()));
 	}
 
-	Rectangle Intersection(const Rectangle& rOther) const
+	Rectangle intersection(const Rectangle& rOther) const
 	{
-		Rectangle a = Normalized();
-		Rectangle b = rOther.Normalized();
+		Rectangle a = normalized();
+		Rectangle b = rOther.normalized();
 
-		T left = std::max(a.Left(), b.Left());
-		T top = std::max(a.Top(), b.Top());
-		T right = std::min(a.Right(), b.Right());
-		T bottom = std::min(a.Bottom(), b.Bottom());
+		T l = std::max(a.left(), b.left());
+		T t = std::max(a.top(), b.top());
+		T r = std::min(a.right(), b.right());
+		T btm = std::min(a.bottom(), b.bottom());
 
-		if (right < left)
-			right = left;
+		if (r < l)
+			r = l;
 
-		if (bottom < top)
-			bottom = top;
+		if (btm < t)
+			btm = t;
 
-		return FromMinMax(left, top, right, bottom);
+		return fromMinMax(l, t, r, btm);
 	}
 
-	static Rectangle FromMinMax(T left, T top, T right, T bottom)
+	static Rectangle fromMinMax(T left, T top, T right, T bottom)
 	{
 		return Rectangle(left, top, right - left, bottom - top);
 	}
@@ -577,19 +588,22 @@ struct PropertyDictionary
 {
 	PropertyDictionary() = default;
 
-	bool has(const std::string& key) const { return _deltas.find(key) != _deltas.end() || _org.find(key) != _org.end(); }
+	bool has(const std::string& key) const { return (_removed.find(key) == _removed.end()) && (_deltas.find(key) != _deltas.end() || _org.find(key) != _org.end()); }
 
 	std::string get(const std::string& key, const std::string& fallback = "") const
 	{
 		std::string retVal = fallback;
-		auto itDelta = _deltas.find(key);
-		if (itDelta != _deltas.end())
-			retVal = itDelta->second;
-		else
+		if (_removed.find(key) == _removed.end())
 		{
-			auto itOrg = _org.find(key);
-			if (itOrg != _org.end())
-				retVal = itOrg->second;
+			auto itDelta = _deltas.find(key);
+			if (itDelta != _deltas.end())
+				retVal = itDelta->second;
+			else
+			{
+				auto itOrg = _org.find(key);
+				if (itOrg != _org.end())
+					retVal = itOrg->second;
+			}
 		}
 		return retVal;
 	}
@@ -667,13 +681,32 @@ struct PropertyDictionary
 		return list;
 	}
 
+	f32 getOrgFloat(const std::string& key, f32 fallback = 0.0f) const
+	{
+		f32 retVal = fallback;
+		auto itOrg = _org.find(key);
+		if (itOrg != _org.end() && !itOrg->second.empty())
+		{
+			try
+			{
+				retVal = std::stof(itOrg->second);
+			} catch (...)
+			{
+				retVal = fallback;
+			}
+		}
+		return retVal;
+	}
+
 	void set(const std::string& key, const std::string& value)
 	{
+		_removed.erase(key);
 		auto itOrg = _org.find(key);
 		if (itOrg != _org.end() && itOrg->second == value)
 			_deltas.erase(key);
 		else
 			_deltas[key] = value;
+		++_revision;
 	}
 
 	void setInt(const std::string& key, int value) { set(key, std::to_string(value)); }
@@ -690,25 +723,42 @@ struct PropertyDictionary
 	void remove(const std::string& key)
 	{
 		_deltas.erase(key);
-		_org.erase(key);
+		if (_org.find(key) != _org.end())
+			_removed.insert(key);
+		++_revision;
 	}
 
-	void setOrg(const std::string& key, const std::string& value) { _org[key] = value; }
+	void setOrg(const std::string& key, const std::string& value)
+	{
+		_removed.erase(key);
+		_org[key] = value;
+		++_revision;
+	}
 
-	void revert() { _deltas.clear(); }
+	void revert()
+	{
+		_deltas.clear();
+		_removed.clear();
+		++_revision;
+	}
 
 	void commit()
 	{
+		for (const auto& k : _removed)
+			_org.erase(k);
+		_removed.clear();
 		for (const auto& [k, v] : _deltas)
 			_org[k] = v;
 		_deltas.clear();
+		++_revision;
 	}
 
 	std::vector<std::string> allKeys() const
 	{
 		std::set<std::string> keys;
 		for (const auto& [k, v] : _org)
-			keys.insert(k);
+			if (_removed.find(k) == _removed.end())
+				keys.insert(k);
 		for (const auto& [k, v] : _deltas)
 			keys.insert(k);
 		return std::vector<std::string>(keys.begin(), keys.end());
@@ -716,10 +766,13 @@ struct PropertyDictionary
 
 	const std::unordered_map<std::string, std::string>& getOrg() const { return _org; }
 	const std::unordered_map<std::string, std::string>& getDeltas() const { return _deltas; }
+	u64 getRevision() const { return _revision; }
 
 private:
 	std::unordered_map<std::string, std::string> _org;
 	std::unordered_map<std::string, std::string> _deltas;
+	std::set<std::string> _removed;
+	u64 _revision = 1;
 };
 
 // commonly-used underpinninings for the project

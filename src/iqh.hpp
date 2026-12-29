@@ -12,4 +12,5 @@
 #include "Pod.hpp"
 #include "Commands.hpp"
 #include "IqXmlLoader.hpp"
+#include "Editor.hpp"
 #include "World.hpp"

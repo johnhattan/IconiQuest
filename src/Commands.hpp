@@ -11,8 +11,9 @@
  * and multi-line indented BASIC for the tilde-editor.
  */
 
-#include "iqfwd.hpp"
 #include "pch.hpp"
+
+#include "iqfwd.hpp"
 
 std::string formatCode(const std::string& rScript);
 std::string unformatCode(const std::string& rScript);
@@ -20,7 +21,8 @@ std::string unformatCode(const std::string& rScript);
 struct CommandContext
 {
 	World& world;
-	Glyph& glyph;
+	observer_ptr<Glyph> pGlyph = nullptr;
+	observer_ptr<GlyphContainer> pLocation = nullptr;
 	std::vector<std::string> args;
 	std::unordered_map<std::string, std::string> kwargs;
 	i32 numTaps = 1;
@@ -53,6 +55,7 @@ struct CommandRegistry
 
 	void registerCommand(const std::string& rName, CommandFunc fn);
 	bool hasCommand(const std::string& rName) const;
+	bool execute(const std::string& rCommandLine, World& rWorld, observer_ptr<Glyph> pGlyph, observer_ptr<GlyphContainer> pLocation = nullptr, i32 numTaps = 1, observer_ptr<Glyph> pDroppedGlyph = nullptr) const;
 	bool execute(const std::string& rCommandLine, World& rWorld, Glyph& rGlyph, i32 numTaps = 1, observer_ptr<Glyph> pDroppedGlyph = nullptr) const;
 	void registerDefaultCommands();
 

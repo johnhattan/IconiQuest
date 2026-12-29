@@ -1,16 +1,12 @@
-#include "iqh.hpp"
 #include "pch.hpp"
 
-Pod::~Pod() = default;
+#include "iqh.hpp"
 
 void World::executeLocationHandler(Location& rLocation, const std::string& rPropName)
 {
 	std::string handler = rLocation.props.get(rPropName);
 	if (!handler.empty())
-	{
-		Glyph locationContext("__location__", &rLocation, f32Point(0.0f, 0.0f), f32Size(48.0f, 48.0f));
-		CommandRegistry::instance().execute(handler, *this, locationContext, 1);
-	}
+		CommandRegistry::instance().execute(handler, *this, nullptr, &rLocation, 1);
 }
 
 bool World::executeGlyphHandler(Glyph& rGlyph, const std::string& rPropName)
@@ -34,10 +30,12 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 
 	locations.clear();
 	pods.clear();
-	podItems.clear();
+	++_generation;
+	AnimationManager::instance().clear();
 	currentLocation = nullptr;
 	startLocation = nullptr;
 	glyphBeingDragged = nullptr;
+	clickedGlyph = nullptr;
 	noteAnchorGlyph = nullptr;
 	podPointerCaptured = false;
 
@@ -98,55 +96,6 @@ bool World::save()
 	bool retVal = false;
 	if (!worldPath.empty())
 		retVal = IqXmlLoader::saveWorld(*this, worldPath);
-	return retVal;
-}
-
-void World::clearEditFocus()
-{
-	editFocus = EditFocus::None;
-	editFocusLocked = false;
-	editFocusedPodName.clear();
-}
-
-void World::lockEditFocusToWorld()
-{
-	editFocus = EditFocus::World;
-	editFocusLocked = true;
-	editFocusedPodName.clear();
-}
-
-void World::lockEditFocusToPod(const std::string& rPodName)
-{
-	editFocus = EditFocus::Pod;
-	editFocusLocked = true;
-	editFocusedPodName = rPodName;
-}
-
-bool World::canEditWorld() const
-{
-	bool retVal = true;
-	if (editFocusLocked)
-		retVal = editFocus != EditFocus::Pod;
-	return retVal;
-}
-
-bool World::canEditPod(const std::string& rPodName) const
-{
-	bool retVal = true;
-	if (editFocusLocked)
-	{
-		retVal = editFocus == EditFocus::Pod;
-		if (retVal && !editFocusedPodName.empty())
-		{
-			std::string wanted = editFocusedPodName;
-			std::string have = rPodName;
-			for (char& rChar : wanted)
-				rChar = (char)std::tolower((unsigned char)rChar);
-			for (char& rChar : have)
-				rChar = (char)std::tolower((unsigned char)rChar);
-			retVal = wanted == have;
-		}
-	}
 	return retVal;
 }
 
@@ -216,14 +165,17 @@ void World::switchGame(const std::string& rGameName, f32 transitionTime, const s
 
 	// Clear current game state
 	locations.clear();
+	++_generation;
+	AnimationManager::instance().clear();
 	currentLocation = nullptr;
 	startLocation = nullptr;
 	glyphBeingDragged = nullptr;
+	clickedGlyph = nullptr;
 	hideNoteBubble();
 
 	// Update current game and notify subsystems
 	currentGame = rGameName;
-	Glyph::setCacheCurrentGame(rGameName);
+	GlyphCache::instance().setCurrentGame(rGameName);
 	AudioEngine::instance().setCurrentGame(rGameName);
 
 	// Load the new map
@@ -313,14 +265,7 @@ void World::executePodHandler(Pod& rPod, const std::string& rPropName)
 {
 	std::string handler = rPod.props.get(rPropName);
 	if (!handler.empty())
-	{
-		observer_ptr<Location> pCmdLocation = currentLocation;
-		if (!pCmdLocation && !locations.empty())
-			pCmdLocation = locations.front().get();
-
-		Glyph podContext("__pod__", pCmdLocation, f32Point(0.0f, 0.0f), f32Size(48.0f, 48.0f));
-		CommandRegistry::instance().execute(handler, *this, podContext, 1);
-	}
+		CommandRegistry::instance().execute(handler, *this, nullptr, &rPod, 1);
 }
 
 observer_ptr<Glyph> World::pickGlyphAtPoint(const f32Point& rScreenPt) const
@@ -363,23 +308,12 @@ observer_ptr<Glyph> World::pickPodGlyphAtPoint(const f32Point& rScreenPt) const
 	return retVal;
 }
 
-bool World::detachGlyphFromPod(const observer_ptr<Glyph> pGlyph, bool restoreSize)
-{
-	bool retVal = false;
-	if (pGlyph && pGlyph->getLocation())
-	{
-		pGlyph->props.set("container", pGlyph->getLocation()->getName());
-		retVal = true;
-	}
-	return retVal;
-}
-
-void World::renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode)
+void World::renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode, const EditorState& rEditor)
 {
 	if (editMode)
 	{
 		f32 dpiScale = camera.getDpiScale();
-		if (!editFocusLocked || editFocus == EditFocus::World)
+		if (!rEditor.editFocusLocked || rEditor.editFocus == EditFocus::World)
 		{
 			SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_BLEND);
 			SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 110);
@@ -393,13 +327,13 @@ void World::renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode)
 				}
 			}
 		}
-		else if (editFocus == EditFocus::Pod)
+		else if (rEditor.editFocus == EditFocus::Pod)
 		{
 			SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_BLEND);
 			SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 120);
 			SDL_FRect full{ 0.0f, 0.0f, camera.getViewportWidth() * dpiScale, camera.getViewportHeight() * dpiScale };
 			SDL_RenderFillRect(pRenderer, &full);
-			observer_ptr<Pod> pFocused = findPod(editFocusedPodName);
+			observer_ptr<Pod> pFocused = findPod(rEditor.editFocusedPodName);
 			if (pFocused && pFocused->definedInMap)
 				pFocused->render(pRenderer, camera.getViewportWidth(), camera.getViewportHeight(), dpiScale);
 		}
@@ -447,12 +381,12 @@ observer_ptr<Glyph> World::findGlyphAtPoint(const f32Point& rScreenPt) const
 bool World::handleMouseDown(const f32Point& rScreenPt)
 {
 	bool retVal = false;
-	if (mousePressed)
+	if (_mousePressed)
 	{
 	}
 	else
 	{
-		mousePressed = true;
+		_mousePressed = true;
 		mouseScreenPos = rScreenPt;
 		podPointerCaptured = false;
 		for (uindex podIndex = 0; podIndex < pods.size(); ++podIndex)
@@ -516,7 +450,6 @@ void World::handleMouseMove(const f32Point& rScreenPt)
 		if (distMoved > dragThreshold && clickedGlyph->isDraggable())
 		{ // Threshold exceeded, start dragging
 			glyphBeingDragged = clickedGlyph;
-			draggedFromPod = false; // Glyph is from room
 			f32Point worldPt = camera.screenToWorld(clickStartPos);
 			if (glyphBeingDragged->getLocation() != currentLocation)
 				dragOffset = f32Point(-glyphBeingDragged->getWidth() * 0.5f, -glyphBeingDragged->getHeight() * 0.5f);
@@ -530,12 +463,12 @@ void World::handleMouseMove(const f32Point& rScreenPt)
 bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 {
 	bool retVal = false;
-	if (!mousePressed)
+	if (!_mousePressed)
 	{
 	}
 	else
 	{
-		mousePressed = false;
+		_mousePressed = false;
 
 		mouseScreenPos = rScreenPt;
 		bool podCapturedOnDown = podPointerCaptured;
@@ -710,7 +643,7 @@ f32Rectangle World::computeWorldBounds() const
 			}
 			else
 			{
-				bounds = bounds.Union(pLoc->getBounds());
+				bounds = bounds.unionWith(pLoc->getBounds());
 			}
 		}
 	}
@@ -725,9 +658,12 @@ f32Rectangle World::computeWorldBounds() const
 	return bounds;
 }
 
-void World::render(SDL_Renderer* pRenderer)
+void World::render(SDL_Renderer* pRenderer, const EditorState* pEditor)
 {
 	f32 dpiScale = camera.getDpiScale();
+	bool worldOverview = pEditor ? pEditor->worldOverview : false;
+	observer_ptr<Location> selectedLocation = pEditor ? pEditor->selectedLocation : nullptr;
+	observer_ptr<Glyph> selectedGlyph = pEditor ? pEditor->selectedGlyph : nullptr;
 
 	if (worldOverview)
 	{
@@ -797,8 +733,8 @@ void World::render(SDL_Renderer* pRenderer)
 					screenBounds.h *= dpiScale;
 
 					if (a->isDrawBackground())
-						Glyph::renderCachedBlankBackground(screenBounds);
-					Glyph::renderCachedGlyph(a->getActiveGlyph(), screenBounds, a->getRotation(), a->isFlipHoriz(), a->isFlipVert(), 1.0f, a->props.get("tint"));
+						GlyphCache::instance().renderBlankBackground(screenBounds);
+					GlyphCache::instance().renderGlyph(a->getActiveGlyph(), screenBounds, a->getRotation(), a->isFlipHoriz(), a->isFlipVert(), 1.0f, a->props.get("tint"));
 
 					if (a == selectedGlyph)
 					{
@@ -831,26 +767,17 @@ void World::render(SDL_Renderer* pRenderer)
 			f32 w = glyphBeingDragged->getWidth() * camera.getScale();
 			f32 h = glyphBeingDragged->getHeight() * camera.getScale();
 
-			f32Point dragPosLogical;
-			if (draggedFromPod)
-			{
-				// For pods, dragOffset is in screen space
-				dragPosLogical = mouseScreenPos + dragOffset;
-			}
-			else
-			{
-				// For world drags, dragOffset is in world space
-				f32Point dragPosWorld = camera.screenToWorld(mouseScreenPos) + dragOffset;
-				dragPosLogical = camera.worldToScreen(dragPosWorld);
-			}
+			// For world drags, dragOffset is in world space
+			f32Point dragPosWorld = camera.screenToWorld(mouseScreenPos) + dragOffset;
+			f32Point dragPosLogical = camera.worldToScreen(dragPosWorld);
 
 			// Scale to physical pixels
 			f32Point dragPosScreen = dragPosLogical * dpiScale;
 			f32Rectangle dragBounds(dragPosScreen.x - w * dpiScale * 0.5f, dragPosScreen.y - h * dpiScale * 0.5f, w * dpiScale, h * dpiScale);
 			if (glyphBeingDragged->isDrawBackground())
-				Glyph::renderCachedBlankBackground(dragBounds, 0.9f);
+				GlyphCache::instance().renderBlankBackground(dragBounds, 0.9f);
 
-			Glyph::renderCachedGlyph(glyphBeingDragged->getActiveGlyph(), dragBounds, glyphBeingDragged->getRotation(), glyphBeingDragged->isFlipHoriz(), glyphBeingDragged->isFlipVert(), 0.9f, glyphBeingDragged->props.get("tint"));
+			GlyphCache::instance().renderGlyph(glyphBeingDragged->getActiveGlyph(), dragBounds, glyphBeingDragged->getRotation(), glyphBeingDragged->isFlipHoriz(), glyphBeingDragged->isFlipVert(), 0.9f, glyphBeingDragged->props.get("tint"));
 		}
 	}
 }
@@ -950,7 +877,7 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 				{
 					f32 ix = glyphXPhys + i * (glyphIconSizePhys + glyphGapPhys);
 					f32Rectangle iconBounds(ix, glyphYPhys, glyphIconSizePhys, glyphIconSizePhys);
-					Glyph::renderCachedGlyph(glyphNotes[i], iconBounds);
+					GlyphCache::instance().renderGlyph(glyphNotes[i], iconBounds);
 				}
 			}
 		}
@@ -983,7 +910,7 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 				f32 ix = bubbleX + padding + i * (iconSize + gap);
 				f32 iy = bubbleY + padding;
 				f32Rectangle iconBounds(ix, iy, iconSize, iconSize);
-				Glyph::renderCachedGlyph(glyphNotes[i], iconBounds);
+				GlyphCache::instance().renderGlyph(glyphNotes[i], iconBounds);
 			}
 		}
 	}

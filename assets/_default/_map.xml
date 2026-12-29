@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <game name="IconiQuest Default" version="1.0">
 	<world currentLocation="start" moveSpeed="200">
-	<location name="start" x="0" y="0" w="800" h="600" colorBackground="#1A1A24">
+	<location name="start" x="0" y="0" width="800" height="600" colorBackground="#1A1A24">
 			<glyph
 				name="mansion_button"
 				x="220" y="240"
-				w="144" h="144"
+				width="144" height="144"
 				glyph="house"
 				onTap="load mansion" />
 
 			<glyph
 				name="dino_button"
 				x="440" y="240"
-				w="144" h="144"
+				width="144" height="144"
 				glyph="glyphDino"
 				onTap="load dino" />
 		</location>

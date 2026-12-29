@@ -60,6 +60,21 @@ struct AudioEngine
 		if (_initialized)
 		{
 			stopTheme();
+			for (MIX_Track* pTrack : _sfxTracks)
+			{
+				if (pTrack)
+				{
+					MIX_StopTrack(pTrack, 0);
+					MIX_DestroyTrack(pTrack);
+				}
+			}
+			_sfxTracks.clear();
+			for (auto& [path, pAudio] : _audioCache)
+			{
+				if (pAudio)
+					MIX_DestroyAudio(pAudio);
+			}
+			_audioCache.clear();
 			if (_pMixer)
 			{
 				MIX_DestroyMixer(_pMixer);
@@ -85,21 +100,29 @@ struct AudioEngine
 			std::string path = resolveSoundPath(rName);
 			if (!path.empty())
 			{
-				MIX_Audio* pAudio = MIX_LoadAudio(_pMixer, path.c_str(), false);
+				MIX_Audio* pAudio = _getOrLoadAudio(path);
 				if (!pAudio)
 					std::cerr << "[AudioEngine] Failed to load SFX: " << path << std::endl;
 				else
 				{
-					MIX_Track* pTrack = MIX_CreateTrack(_pMixer);
+					MIX_Track* pTrack = nullptr;
+					for (uindex i = 0; i < _sfxTracks.size() && !pTrack; ++i)
+					{
+						if (_sfxTracks[i] && !MIX_TrackPlaying(_sfxTracks[i]))
+							pTrack = _sfxTracks[i];
+					}
+					if (!pTrack)
+					{
+						pTrack = MIX_CreateTrack(_pMixer);
+						if (pTrack)
+							_sfxTracks.push_back(pTrack);
+					}
 					if (!pTrack)
 						std::cerr << "[AudioEngine] Failed to create SFX track for: " << rName << std::endl;
 					else
 					{
 						if (!MIX_SetTrackAudio(pTrack, pAudio))
-						{
 							std::cerr << "[AudioEngine] Failed to assign audio to SFX track: " << rName << std::endl;
-							MIX_DestroyTrack(pTrack);
-						}
 						else
 						{
 							MIX_SetTrackGain(pTrack, volume);
@@ -129,7 +152,7 @@ struct AudioEngine
 					std::cerr << "[AudioEngine] Theme not found: " << rName << std::endl;
 				else
 				{
-					MIX_Audio* pAudio = MIX_LoadAudio(_pMixer, path.c_str(), false);
+					MIX_Audio* pAudio = _getOrLoadAudio(path);
 					if (!pAudio)
 						std::cerr << "[AudioEngine] Failed to load theme: " << path << std::endl;
 					else
@@ -231,8 +254,25 @@ private:
 		return retVal;
 	}
 
+	MIX_Audio* _getOrLoadAudio(const std::string& rPath)
+	{
+		MIX_Audio* retVal = nullptr;
+		auto it = _audioCache.find(rPath);
+		if (it != _audioCache.end())
+			retVal = it->second;
+		else
+		{
+			retVal = MIX_LoadAudio(_pMixer, rPath.c_str(), false);
+			if (retVal)
+				_audioCache[rPath] = retVal;
+		}
+		return retVal;
+	}
+
 	MIX_Mixer* _pMixer = nullptr;
 	MIX_Track* _pThemeTrack = nullptr;
+	std::vector<MIX_Track*> _sfxTracks;
+	std::unordered_map<std::string, MIX_Audio*> _audioCache;
 	bool _initialized = false;
 	std::string _soundsDir;
 	std::string _gameAssetsRoot;
