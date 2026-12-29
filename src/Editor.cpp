@@ -933,7 +933,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 						{
 							std::string sName = newPodGlyphName[0] != '\0' ? std::string(newPodGlyphName) : fmt::format("glyph_{}", (int)rPod.glyphs.size() + 1);
 							f32 sx = 38.0f + (f32)(rPod.glyphs.size() % 4) * 56.0f;
-							f32 sy = 38.0f + (f32)(rPod.glyphs.size() / 4) * 56.0f;
+							f32 sy = 38.0f + (f32)(rPod.glyphs.size() / 4.0f) * 56.0f;
 							auto pSlot = std::make_unique<Glyph>(sName, &rPod, f32Point(sx, sy), f32Size(44.0f, 44.0f));
 							pSlot->props.setOrg("name", sName);
 							pSlot->props.setOrg("glyph", "glyphMouse");
