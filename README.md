@@ -2,7 +2,7 @@
 
 A native C++20 implementation of the **IconiQuest** "Textless Text Adventure" engine and integrated XML world/hierarchy editor featuring:
 - **SDL3** Hardware-Accelerated Renderer & high-DPI coordinate handling
-- **Direct SVG Vector Glyph Rendering** via `SDL3_image`
+- **Direct SVG Vector Glyph Rendering** via `lunasvg` (and PNG via SDL3's `SDL_LoadPNG`)
 - **Hierarchical IconiQuest XML (`_map.xml`) Format** via `pugixml` (`World` → `Location` → nested `Glyph`s with relative coordinates)
 - **Integrated In-Engine Hierarchy Editor** powered by **Dear ImGui** (toggled with `~` / tilde)
 - **Optional Pop-Out Editor Window** (independent `SDL_Window` + `ImGuiContext`)
@@ -25,12 +25,13 @@ cmake --build build --parallel
 Dependencies live under `lib/` as git submodules:
 - `lib/imgui` (docking branch `1.93.1 WIP`)
 - `lib/SDL3`
-- `lib/SDL_image`
 - `lib/SDL_mixer`
 - `lib/SDL_ttf`
 - `lib/SDL3_gfx`
 - `lib/pugixml`
 - `lib/tweeny`
+- `lib/fmt`
+- `lib/lunasvg`
 
 ### Run
 ```bash

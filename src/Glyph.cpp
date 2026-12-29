@@ -658,7 +658,7 @@ observer_ptr<SDL_Texture> Glyph::getCachedTexture(const std::string& rGlyphName,
 			}
 			else if (!path.empty())
 			{
-				observer_ptr<SDL_Surface> pSurface(IMG_Load(path.c_str()));
+				observer_ptr<SDL_Surface> pSurface(SDL_LoadPNG(path.c_str()));
 				if (pSurface)
 				{
 					applyTintToSurface(pSurface.get());

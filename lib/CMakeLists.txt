@@ -16,16 +16,12 @@ endfunction()
 # All third-party dependencies are expected to live under lib/ as git submodules.
 # Building from downloaded sources is intentionally disabled here.
 require_local_submodule(SDL3 "SDL3")
-require_local_submodule(SDL3_image "SDL_image")
 require_local_submodule(SDL3_mixer "SDL_mixer")
 require_local_submodule(SDL3_ttf "SDL_ttf")
 require_local_submodule(pugixml "pugixml")
 
 if(NOT TARGET SDL3::SDL3)
     message(FATAL_ERROR "SDL3 submodule is present but did not define SDL3::SDL3.")
-endif()
-if(NOT TARGET SDL3_image::SDL3_image)
-    message(FATAL_ERROR "SDL_image submodule is present but did not define SDL3_image::SDL3_image.")
 endif()
 if(NOT TARGET SDL3_mixer::SDL3_mixer)
     message(FATAL_ERROR "SDL_mixer submodule is present but did not define SDL3_mixer::SDL3_mixer.")

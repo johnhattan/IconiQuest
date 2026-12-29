@@ -1,7 +1,7 @@
 # IconiQuest AI Agent Instructions
 
 ## Project overview
-IconiQuest is a native C++20 game project built around SDL3, Dear ImGui, SDL_image, SDL_mixer, and pugixml. The repo is intentionally deterministic: dependencies live under `lib/` as git submodules, runtime assets live under repo-root `assets/`, and the build must not fetch code from the network at configure time.
+IconiQuest is a native C++20 game project built around SDL3, Dear ImGui, lunasvg, SDL_mixer, SDL_ttf, and pugixml. The repo is intentionally deterministic: dependencies live under `lib/` as git submodules, runtime assets live under repo-root `assets/`, and the build must not fetch code from the network at configure time.
 
 The game architecture is centered around a minimal shared game layer in `src/`:
 - `src/pch.hpp` is the canonical shared foundation for geometry, primitive aliases, and low-level types.
