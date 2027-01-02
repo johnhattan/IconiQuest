@@ -34,18 +34,18 @@ public:
 	{
 		_pRenderer = pRenderer;
 		_imagesDir = rImagesDir;
+		_pathCache.clear();
 
 		std::filesystem::path fontsDir = std::filesystem::path(rImagesDir).parent_path() / "fonts";
-		std::vector<std::string> fontNames = { "FontAwesome-Regular.ttf", "FontAwesome-Regular.otf" };
-		for (usize fontIndex = 0; fontIndex < fontNames.size() && !_pFontAwesomeFont; ++fontIndex)
+		static constexpr std::array<std::string_view, 2> kFontNames = { "FontAwesome-Regular.ttf", "FontAwesome-Regular.otf" };
+		for (usize fontIndex = 0; fontIndex < kFontNames.size() && !_pFontAwesomeFont; ++fontIndex)
 		{
-			const std::string& rFontName = fontNames[fontIndex];
-			std::filesystem::path fontPath = fontsDir / rFontName;
+			std::filesystem::path fontPath = fontsDir / kFontNames[fontIndex];
 			if (std::filesystem::exists(fontPath))
 			{
 				if (!TTF_WasInit())
 					TTF_Init();
-				_pFontAwesomeFont = TTF_OpenFont(fontPath.string().c_str(), 48);
+				_pFontAwesomeFont.reset(TTF_OpenFont(fontPath.string().c_str(), 48));
 				if (_pFontAwesomeFont)
 					std::cout << "[GlyphCache] Loaded FontAwesome font: " << fontPath.string() << std::endl;
 			}
@@ -57,11 +57,7 @@ public:
 	{
 		clear();
 		_pRenderer = nullptr;
-		if (_pFontAwesomeFont)
-		{
-			TTF_CloseFont(_pFontAwesomeFont);
-			_pFontAwesomeFont = nullptr;
-		}
+		_pFontAwesomeFont.reset();
 	}
 
 	void setImagesDir(const std::string& rDir)
@@ -73,7 +69,14 @@ public:
 		}
 	}
 
-	void setGameAssetsRoot(const std::string& rRoot) { _gameAssetsRoot = rRoot; }
+	void setGameAssetsRoot(const std::string& rRoot)
+	{
+		if (_gameAssetsRoot != rRoot)
+		{
+			_gameAssetsRoot = rRoot;
+			_pathCache.clear();
+		}
+	}
 
 	void setCurrentGame(const std::string& rGame)
 	{
@@ -81,19 +84,17 @@ public:
 		clear();
 	}
 
-	std::string getImagesDir() const { return _imagesDir; }
+	const std::string& getImagesDir() const { return _imagesDir; }
 
 	void clear()
 	{
-		for (auto& [name, pTexture] : _textures)
-			if (pTexture)
-				SDL_DestroyTexture(pTexture);
 		_textures.clear();
+		_pathCache.clear();
 	}
 
-	bool isFromFontAwesome(const std::string& rGlyphName) const
+	bool isFromFontAwesome(std::string_view glyphName) const
 	{
-		return FontAwesome::iconMap.find(rGlyphName) != FontAwesome::iconMap.end();
+		return FontAwesome::hasIcon(glyphName);
 	}
 
 	observer_ptr<SDL_Texture> getTexture(const std::string& rGlyphName, i32 targetW = 0, i32 targetH = 0, const std::string& rTintHex = "")
@@ -103,8 +104,8 @@ public:
 		{
 			i32 bucketW = (targetW > 0) ? std::max(64, ((targetW + 31) / 32) * 32) : 0;
 			i32 bucketH = (targetH > 0) ? std::max(64, ((targetH + 31) / 32) * 32) : 0;
-			std::string path = _resolvePath(rGlyphName);
-			bool isSvg = (path.size() >= 4 && path.compare(path.size() - 4, 4, ".svg") == 0);
+			const std::string& rPath = _resolvePath(rGlyphName);
+			bool isSvg = (rPath.size() >= 4 && rPath.compare(rPath.size() - 4, 4, ".svg") == 0);
 			std::string cacheKey = (isSvg && bucketW > 0 && bucketH > 0) ? fmt::format("{}@{}x{}", rGlyphName, bucketW, bucketH) : rGlyphName;
 			if (!rTintHex.empty() && !isFromFontAwesome(rGlyphName))
 				cacheKey += "@" + rTintHex;
@@ -112,15 +113,22 @@ public:
 			auto it = _textures.find(cacheKey);
 			if (it != _textures.end())
 			{
-				retVal = it->second;
+				retVal = it->second.get();
 			}
 			else
 			{
-				auto applyTintToSurface = [&](SDL_Surface* pSurf) {
+				auto createTintedTexture = [&](SDL_Surface* pSurf) -> SdlTexturePtr {
+					SdlTexturePtr pTex;
 					if (pSurf && !rTintHex.empty())
 					{
 						Color tint = Color::fromHex(rTintHex);
-						SDL_Surface* pRgba = (pSurf->format == SDL_PIXELFORMAT_RGBA32) ? pSurf : SDL_ConvertSurface(pSurf, SDL_PIXELFORMAT_RGBA32);
+						SdlSurfacePtr pConverted;
+						SDL_Surface* pRgba = pSurf;
+						if (pSurf->format != SDL_PIXELFORMAT_RGBA32)
+						{
+							pConverted.reset(SDL_ConvertSurface(pSurf, SDL_PIXELFORMAT_RGBA32));
+							pRgba = pConverted.get();
+						}
 						if (pRgba)
 						{
 							u8* pixels = static_cast<u8*>(pRgba->pixels);
@@ -135,24 +143,24 @@ public:
 									row[x * 4 + 3] = static_cast<u8>((static_cast<u16>(row[x * 4 + 3]) * tint.a) / 255);
 								}
 							}
-							retVal = SDL_CreateTextureFromSurface(_pRenderer, pRgba);
-							if (pRgba != pSurf)
-								SDL_DestroySurface(pRgba);
+							pTex.reset(SDL_CreateTextureFromSurface(_pRenderer.get(), pRgba));
 						}
 					}
 					else if (pSurf)
 					{
-						retVal = SDL_CreateTextureFromSurface(_pRenderer, pSurf);
+						pTex.reset(SDL_CreateTextureFromSurface(_pRenderer.get(), pSurf));
 					}
+					return pTex;
 				};
 
-				if (!path.empty() && path.rfind("fontawesome:", 0) == 0)
+				SdlTexturePtr pLoaded;
+				if (!rPath.empty() && rPath.rfind("fontawesome:", 0) == 0)
 				{
-					retVal = _renderFontAwesomeGlyph(rGlyphName);
+					pLoaded = _renderFontAwesomeGlyph(rGlyphName);
 				}
-				else if (!path.empty() && isSvg)
+				else if (!rPath.empty() && isSvg)
 				{
-					auto doc = lunasvg::Document::loadFromFile(path);
+					auto doc = lunasvg::Document::loadFromFile(rPath);
 					if (doc)
 					{
 						i32 renderW = (bucketW > 0) ? bucketW : std::max(64, static_cast<i32>(doc->width()));
@@ -161,30 +169,24 @@ public:
 						if (!bitmap.isNull())
 						{
 							bitmap.convertToRGBA();
-							SDL_Surface* pSurface = SDL_CreateSurfaceFrom(
+							SdlSurfacePtr pSurface(SDL_CreateSurfaceFrom(
 							    static_cast<int>(bitmap.width()),
 							    static_cast<int>(bitmap.height()),
 							    SDL_PIXELFORMAT_RGBA32,
 							    bitmap.data(),
-							    static_cast<int>(bitmap.stride()));
-							if (pSurface)
-							{
-								applyTintToSurface(pSurface);
-								SDL_DestroySurface(pSurface);
-							}
+							    static_cast<int>(bitmap.stride())));
+							pLoaded = createTintedTexture(pSurface.get());
 						}
 					}
 				}
-				else if (!path.empty())
+				else if (!rPath.empty())
 				{
-					SDL_Surface* pSurface = SDL_LoadPNG(path.c_str());
-					if (pSurface)
-					{
-						applyTintToSurface(pSurface);
-						SDL_DestroySurface(pSurface);
-					}
+					SdlSurfacePtr pSurface(SDL_LoadPNG(rPath.c_str()));
+					pLoaded = createTintedTexture(pSurface.get());
 				}
-				_textures[cacheKey] = retVal.get();
+
+				retVal = pLoaded.get();
+				_textures.emplace(std::move(cacheKey), std::move(pLoaded));
 			}
 		}
 		return retVal;
@@ -209,20 +211,56 @@ public:
 		return retVal;
 	}
 
+	void renderNineSlice(
+	    const std::string& rGlyphName,
+	    const f32Rectangle& rDst,
+	    f32 cornerPx = 16.0f,
+	    f32 dpiScale = 1.0f,
+	    f32 alpha = 1.0f)
+	{
+		if (_pRenderer && rDst.w > 0.0f && rDst.h > 0.0f)
+		{
+			i32 rasterSize = std::max(64, static_cast<i32>(std::lround(64.0f * dpiScale)));
+			observer_ptr<SDL_Texture> pTexture = getTexture(rGlyphName, rasterSize, rasterSize);
+			SDL_FRect dest = toSdlRect(rDst);
+			if (pTexture)
+			{
+				f32 texW = 0.0f;
+				f32 texH = 0.0f;
+				SDL_GetTextureSize(pTexture.get(), &texW, &texH);
+				f32 minTex = std::min(texW, texH);
+				f32 cornerRatio = std::clamp(cornerPx / 64.0f, 0.05f, 0.45f);
+				f32 srcCorner = minTex * cornerRatio;
+				f32 targetCorner = std::min(cornerPx * dpiScale, std::min(rDst.w, rDst.h) * 0.49f);
+				f32 cornerScale = (srcCorner > 0.0f) ? (targetCorner / srcCorner) : 1.0f;
+
+				SDL_SetTextureColorMod(pTexture.get(), 255, 255, 255);
+				SDL_SetTextureAlphaModFloat(pTexture.get(), alpha);
+				SDL_RenderTexture9Grid(_pRenderer.get(), pTexture.get(), nullptr, srcCorner, srcCorner, srcCorner, srcCorner, cornerScale, &dest);
+			}
+			else
+			{
+				SDL_SetRenderDrawColor(_pRenderer.get(), 220, 220, 225, static_cast<Uint8>(alpha * 255.0f));
+				SDL_RenderFillRect(_pRenderer.get(), &dest);
+				SDL_SetRenderDrawColor(_pRenderer.get(), 50, 50, 60, static_cast<Uint8>(alpha * 255.0f));
+				SDL_RenderRect(_pRenderer.get(), &dest);
+			}
+		}
+	}
+
 	void renderBlankBackground(const f32Rectangle& rDst, f32 alpha = 1.0f)
 	{
 		observer_ptr<SDL_Texture> pTexture = getTexture("_blank");
+		SDL_FRect dest = toSdlRect(rDst);
 		if (pTexture)
 		{
 			SDL_SetTextureAlphaModFloat(pTexture.get(), alpha);
-			SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
-			SDL_RenderTexture(_pRenderer, pTexture.get(), nullptr, &dest);
+			SDL_RenderTexture(_pRenderer.get(), pTexture.get(), nullptr, &dest);
 		}
 		else if (_pRenderer)
 		{
-			SDL_SetRenderDrawColor(_pRenderer, 180, 180, 180, (Uint8)(alpha * 200.0f));
-			SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
-			SDL_RenderFillRect(_pRenderer, &dest);
+			SDL_SetRenderDrawColor(_pRenderer.get(), 180, 180, 180, (Uint8)(alpha * 200.0f));
+			SDL_RenderFillRect(_pRenderer.get(), &dest);
 		}
 	}
 
@@ -240,8 +278,9 @@ public:
 			observer_ptr<SDL_Texture> pTexture = getTexture(rGlyphName, static_cast<i32>(rDst.w), static_cast<i32>(rDst.h), rTintHex);
 			if (pTexture)
 			{
+				bool isFa = isFromFontAwesome(rGlyphName);
 				f32 finalAlpha = alpha;
-				if (isFromFontAwesome(rGlyphName) && !rTintHex.empty())
+				if (isFa && !rTintHex.empty())
 				{
 					Color tint = Color::fromHex(rTintHex);
 					SDL_SetTextureColorMod(pTexture.get(), tint.r, tint.g, tint.b);
@@ -253,7 +292,7 @@ public:
 				}
 				SDL_SetTextureAlphaModFloat(pTexture.get(), finalAlpha);
 				SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
-				if (isFromFontAwesome(rGlyphName))
+				if (isFa)
 				{
 					f32 scaledW = dest.w * 0.75f;
 					f32 scaledH = dest.h * 0.75f;
@@ -272,17 +311,17 @@ public:
 					flip = SDL_FLIP_VERTICAL;
 
 				if (rotation != 0.0f || flip != SDL_FLIP_NONE)
-					SDL_RenderTextureRotated(_pRenderer, pTexture.get(), nullptr, &dest, (double)rotation, nullptr, flip);
+					SDL_RenderTextureRotated(_pRenderer.get(), pTexture.get(), nullptr, &dest, (double)rotation, nullptr, flip);
 				else
-					SDL_RenderTexture(_pRenderer, pTexture.get(), nullptr, &dest);
+					SDL_RenderTexture(_pRenderer.get(), pTexture.get(), nullptr, &dest);
 			}
 			else
 			{
-				SDL_SetRenderDrawColor(_pRenderer, 100, 150, 200, (Uint8)(alpha * 255.0f));
+				SDL_SetRenderDrawColor(_pRenderer.get(), 100, 150, 200, (Uint8)(alpha * 255.0f));
 				SDL_FRect dest = { rDst.x, rDst.y, rDst.w, rDst.h };
-				SDL_RenderFillRect(_pRenderer, &dest);
-				SDL_SetRenderDrawColor(_pRenderer, 255, 255, 255, (Uint8)(alpha * 255.0f));
-				SDL_RenderRect(_pRenderer, &dest);
+				SDL_RenderFillRect(_pRenderer.get(), &dest);
+				SDL_SetRenderDrawColor(_pRenderer.get(), 255, 255, 255, (Uint8)(alpha * 255.0f));
+				SDL_RenderRect(_pRenderer.get(), &dest);
 			}
 		}
 	}
@@ -291,70 +330,61 @@ private:
 	GlyphCache() = default;
 	~GlyphCache() { shutdown(); }
 
-	std::string _resolvePath(const std::string& rGlyphName) const
+	const std::string& _resolvePath(const std::string& rGlyphName)
 	{
-		std::string retVal;
-		if (!rGlyphName.empty())
+		auto itCached = _pathCache.find(rGlyphName);
+		if (itCached == _pathCache.end())
 		{
-			std::vector<std::string> exts = { ".svg", ".png" };
-			bool isDefaultGame = _currentGame.empty() || _currentGame == "_default";
-
-			if (!isDefaultGame && !_gameAssetsRoot.empty())
+			std::string resolved;
+			if (!rGlyphName.empty())
 			{
-				for (const std::string& rExt : exts)
+				static constexpr std::array<std::string_view, 2> kExts = { ".svg", ".png" };
+				bool isDefaultGame = _currentGame.empty() || _currentGame == "_default";
+
+				if (!isDefaultGame && !_gameAssetsRoot.empty())
+					resolved = findFirstExistingFile(std::filesystem::path(_gameAssetsRoot) / _currentGame / "images", rGlyphName, kExts);
+
+				if (resolved.empty())
+					resolved = findFirstExistingFile(std::filesystem::path(_imagesDir), rGlyphName, kExts);
+
+				if (resolved.empty())
 				{
-					std::filesystem::path path = std::filesystem::path(_gameAssetsRoot) / _currentGame / "images" / (rGlyphName + rExt);
-					if (retVal.empty() && std::filesystem::exists(path))
-						retVal = path.string();
+					std::filesystem::path direct = std::filesystem::path(_imagesDir) / rGlyphName;
+					if (std::filesystem::exists(direct))
+						resolved = direct.string();
 				}
-			}
 
-			for (const std::string& rExt : exts)
-			{
-				std::filesystem::path path = std::filesystem::path(_imagesDir) / (rGlyphName + rExt);
-				if (retVal.empty() && std::filesystem::exists(path))
-					retVal = path.string();
+				if (resolved.empty() && FontAwesome::hasIcon(rGlyphName))
+					resolved = "fontawesome:" + rGlyphName;
 			}
-
-			if (retVal.empty())
-			{
-				std::filesystem::path direct = std::filesystem::path(_imagesDir) / rGlyphName;
-				if (std::filesystem::exists(direct))
-					retVal = direct.string();
-			}
-
-			if (retVal.empty() && FontAwesome::iconMap.find(rGlyphName) != FontAwesome::iconMap.end())
-				retVal = "fontawesome:" + rGlyphName;
+			itCached = _pathCache.emplace(rGlyphName, std::move(resolved)).first;
 		}
-		return retVal;
+		return itCached->second;
 	}
 
-	observer_ptr<SDL_Texture> _renderFontAwesomeGlyph(const std::string& rGlyphName, i32 size = 48)
+	SdlTexturePtr _renderFontAwesomeGlyph(const std::string& rGlyphName)
 	{
-		(void)size;
-		observer_ptr<SDL_Texture> retVal;
+		SdlTexturePtr retVal;
 		if (_pFontAwesomeFont && _pRenderer)
 		{
-			auto it = FontAwesome::iconMap.find(rGlyphName);
-			if (it != FontAwesome::iconMap.end())
+			u32 codepoint = 0;
+			if (FontAwesome::findIcon(rGlyphName, codepoint))
 			{
-				SDL_Surface* pSurface = TTF_RenderGlyph_Blended(_pFontAwesomeFont, it->second, SDL_Color{ 0, 0, 0, 255 });
+				SdlSurfacePtr pSurface(TTF_RenderGlyph_Blended(_pFontAwesomeFont.get(), codepoint, SDL_Color{ 0, 0, 0, 255 }));
 				if (pSurface)
-				{
-					retVal = SDL_CreateTextureFromSurface(_pRenderer, pSurface);
-					SDL_DestroySurface(pSurface);
-				}
+					retVal.reset(SDL_CreateTextureFromSurface(_pRenderer.get(), pSurface.get()));
 			}
 		}
 		return retVal;
 	}
 
-	SDL_Renderer* _pRenderer = nullptr;
+	observer_ptr<SDL_Renderer> _pRenderer;
 	std::string _imagesDir;
 	std::string _gameAssetsRoot;
 	std::string _currentGame = "_default";
-	std::unordered_map<std::string, SDL_Texture*> _textures;
-	TTF_Font* _pFontAwesomeFont = nullptr;
+	std::unordered_map<std::string, SdlTexturePtr> _textures;
+	std::unordered_map<std::string, std::string> _pathCache;
+	TtfFontPtr _pFontAwesomeFont;
 };
 
 struct Glyph
@@ -370,11 +400,15 @@ struct Glyph
 	Glyph(const std::string& rName, observer_ptr<GlyphContainer> pLocation, const f32Point& rPos) : Glyph(rName, pLocation, rPos, f32Size(48.0f, 48.0f)) {}
 	Glyph(const std::string& rName, observer_ptr<GlyphContainer> pLocation) : Glyph(rName, pLocation, f32Point(0.0f, 0.0f), f32Size(48.0f, 48.0f)) {}
 
-	virtual ~Glyph() = default;
+	~Glyph() = default;
+	Glyph(const Glyph&) = nullfn;
+	Glyph& operator=(const Glyph&) = nullfn;
+	Glyph(Glyph&&) = nullfn;
+	Glyph& operator=(Glyph&&) = nullfn;
 
-	std::string getId() const { return id.empty() ? name : id; }
+	const std::string& getId() const { return id.empty() ? name : id; }
 	void setId(const std::string& rId) { id = rId; }
-	std::string getName() const { return name; }
+	const std::string& getName() const { return name; }
 	void setName(const std::string& rName)
 	{
 		name = rName;
@@ -420,9 +454,9 @@ struct Glyph
 	bool isFlipHoriz() const;
 	bool isFlipVert() const;
 
-	virtual void onPlace();
-	virtual bool onTap(i32 numTaps = 1);
-	virtual bool onDrop(observer_ptr<Glyph> pDroppedGlyph);
+	void onPlace();
+	bool onTap(i32 numTaps = 1);
+	bool onDrop(observer_ptr<Glyph> pDroppedGlyph);
 
 	void render(SDL_Renderer* pRenderer, const f32Point& rOffset, f32 scale, f32 alpha = 1.0f);
 
@@ -451,9 +485,9 @@ struct GlyphContainer
 	GlyphContainer(GlyphContainer&&) = nullfn;
 	GlyphContainer& operator=(GlyphContainer&&) = nullfn;
 
-	std::string getId() const { return id.empty() ? name : id; }
+	const std::string& getId() const { return id.empty() ? name : id; }
 	void setId(const std::string& rId) { id = rId; }
-	std::string getName() const { return name; }
+	const std::string& getName() const { return name; }
 	void setName(const std::string& rName) { name = rName; }
 	observer_ptr<World> getWorld() const { return pWorld; }
 
@@ -500,17 +534,8 @@ struct GlyphContainer
 				for (usize i = 0; i < all.size() && !retVal; ++i)
 				{
 					observer_ptr<Glyph> pGlyph = all[i];
-					if (pGlyph)
-					{
-						const std::string& rGlyphName = pGlyph->getName();
-						bool sizeMatch = rGlyphName.size() == rName.size();
-						bool caseInsensitiveMatch = sizeMatch && std::equal(rGlyphName.begin(), rGlyphName.end(), rName.begin(), [](char c1, char c2) {
-							return std::tolower((unsigned char)c1) == std::tolower((unsigned char)c2);
-						});
-
-						if (caseInsensitiveMatch)
-							retVal = pGlyph;
-					}
+					if (pGlyph && equalsIgnoreCase(pGlyph->getName(), rName))
+						retVal = pGlyph;
 				}
 			}
 		}
@@ -584,6 +609,21 @@ struct GlyphContainer
 					pMoved->setWorldPos(savedWorldPos);
 					retVal = true;
 				}
+			}
+		}
+		return retVal;
+	}
+
+	bool containsGlyph(observer_ptr<const Glyph> pTarget) const
+	{
+		bool retVal = false;
+		if (pTarget)
+		{
+			std::vector<observer_ptr<Glyph>> all = getAllGlyphs();
+			for (usize i = 0; i < all.size() && !retVal; ++i)
+			{
+				if (all[i].get() == pTarget.get())
+					retVal = true;
 			}
 		}
 		return retVal;

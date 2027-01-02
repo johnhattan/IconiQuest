@@ -9,10 +9,10 @@ Glyph::Glyph(const std::string& rName, observer_ptr<GlyphContainer> pLocation, c
     pLocation(pLocation)
 {
 	props.setOrg("name", rName);
-	props.setOrg("x", fmt::format("{}", rPos.x));
-	props.setOrg("y", fmt::format("{}", rPos.y));
-	props.setOrg("width", fmt::format("{}", rSize.width));
-	props.setOrg("height", fmt::format("{}", rSize.height));
+	props.setOrg("x", fmt::to_string(rPos.x));
+	props.setOrg("y", fmt::to_string(rPos.y));
+	props.setOrg("width", fmt::to_string(rSize.width));
+	props.setOrg("height", fmt::to_string(rSize.height));
 	if (pLocation)
 	{
 		props.setOrg("container", pLocation->getName());
@@ -255,7 +255,12 @@ void Glyph::onPlace()
 		f32Point targetPos = orgPos;
 
 		if (idx >= 0 && idx < (i32)dx.size() && idx < (i32)dy.size())
-			targetPos = { orgPos.x + std::stof(dx[idx]), orgPos.y + std::stof(dy[idx]) };
+		{
+			f32 offsetX = 0.0f;
+			f32 offsetY = 0.0f;
+			if (tryParseFloat(dx[idx], offsetX) && tryParseFloat(dy[idx], offsetY))
+				targetPos = { orgPos.x + offsetX, orgPos.y + offsetY };
+		}
 
 		if (duration > 0.0f)
 			animateTo(targetPos, duration, easing);
@@ -272,14 +277,12 @@ bool Glyph::onTap(i32 numTaps)
 		observer_ptr<World> pWorld = pLocation->getWorld();
 		if (pWorld)
 		{
-			if (!retVal && props.has("onTap") && pLocation && pLocation->getWorld())
-			{
-				retVal = CommandRegistry::instance().execute(props.get("onTap"), *pLocation->getWorld(), *this, numTaps);
-			}
+			if (!retVal && props.has("onTap"))
+				retVal = CommandRegistry::instance().execute(props.get("onTap"), *pWorld, *this, numTaps);
 
-			if (!retVal && props.has("loadWorld") && pLocation && pLocation->getWorld())
+			if (!retVal && props.has("loadWorld"))
 			{
-				pLocation->getWorld()->pendingWorldLoad = props.get("loadWorld");
+				pWorld->pendingWorldLoad = props.get("loadWorld");
 				retVal = true;
 			}
 
@@ -295,8 +298,6 @@ bool Glyph::onTap(i32 numTaps)
 					float time = props.getFloat("relocaterDestTime", 0.75f);
 					std::string easing = props.get("relocaterDestEasing", "linear");
 					std::string snd = props.get("soundRelocate");
-					if (!snd.empty())
-						AudioEngine::instance().playSfx(snd);
 					Audio::instance().playSfx(snd);
 					pWorld->changeLocation(dest, time, easing);
 					retVal = true;
@@ -311,8 +312,6 @@ bool Glyph::onTap(i32 numTaps)
 					float time = props.getFloat("relocaterMapTime", 0.75f);
 					std::string easing = props.get("relocaterMapEasing", "linear");
 					std::string snd = props.get("soundRelocateMap");
-					if (!snd.empty())
-						AudioEngine::instance().playSfx(snd);
 					Audio::instance().playSfx(snd);
 					pWorld->switchGame(mapName, time, easing);
 					retVal = true;
@@ -333,8 +332,6 @@ bool Glyph::onTap(i32 numTaps)
 						props.setInt("moveIndex", curIdx);
 
 					std::string snd = props.get("soundMove");
-					if (!snd.empty())
-						AudioEngine::instance().playSfx(snd);
 					Audio::instance().playSfx(snd);
 					onPlace();
 					retVal = true;
@@ -356,8 +353,6 @@ bool Glyph::onTap(i32 numTaps)
 						{
 							props.flipBool("toggled", false);
 							std::string snd = props.get("soundToggle");
-							if (!snd.empty())
-								AudioEngine::instance().playSfx(snd);
 							Audio::instance().playSfx(snd);
 							onPlace();
 							retVal = true;
@@ -373,8 +368,6 @@ bool Glyph::onTap(i32 numTaps)
 				if (!notes.empty())
 				{
 					std::string snd = props.get("soundNote" + noteSuffix);
-					if (!snd.empty())
-						AudioEngine::instance().playSfx(snd);
 					Audio::instance().playSfx(snd);
 					pWorld->showNoteBubble(this, notes);
 					retVal = true;
@@ -384,8 +377,6 @@ bool Glyph::onTap(i32 numTaps)
 			if (!retVal)
 			{ // 6. Tap sound fallback
 				std::string tapSnd = props.get("soundTap");
-				if (!retVal && !tapSnd.empty())
-					AudioEngine::instance().playSfx(tapSnd);
 				Audio::instance().playSfx(tapSnd);
 			}
 		}
@@ -407,7 +398,7 @@ bool Glyph::onDrop(observer_ptr<Glyph> pDroppedGlyph)
 	if (!retVal && canProcessDrop)
 	{
 		std::vector<std::string> toggleTriggers = props.getList("toggleTrigger");
-		for (uindex i = 0; i < toggleTriggers.size(); ++i)
+		for (uindex i = 0; i < toggleTriggers.size() && !retVal; ++i)
 		{
 			const auto& trig = toggleTriggers[i];
 			if (pDroppedGlyph->getName() == trig)

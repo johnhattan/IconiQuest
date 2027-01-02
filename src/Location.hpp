@@ -36,10 +36,10 @@ struct Location : public GlyphContainer
 
 	void setOrgBounds(const f32Rectangle& rBounds)
 	{
-		props.setOrg("x", fmt::format("{}", rBounds.x));
-		props.setOrg("y", fmt::format("{}", rBounds.y));
-		props.setOrg("width", fmt::format("{}", rBounds.w));
-		props.setOrg("height", fmt::format("{}", rBounds.h));
+		props.setOrg("x", fmt::to_string(rBounds.x));
+		props.setOrg("y", fmt::to_string(rBounds.y));
+		props.setOrg("width", fmt::to_string(rBounds.w));
+		props.setOrg("height", fmt::to_string(rBounds.h));
 	}
 
 	f32Point getOrigin() const override

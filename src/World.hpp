@@ -44,6 +44,10 @@ struct World
 
 	World();
 	~World();
+	World(const World&) = nullfn;
+	World& operator=(const World&) = nullfn;
+	World(World&&) = nullfn;
+	World& operator=(World&&) = nullfn;
 
 	bool load(const std::string& rWorldPath, const std::string& rAssetsDir);
 	bool save();
@@ -71,6 +75,7 @@ struct World
 
 	observer_ptr<Pod> findPod(const std::string& rName);
 	observer_ptr<const Pod> findPod(const std::string& rName) const;
+	bool containsGlyph(observer_ptr<const Glyph> pTarget) const;
 	std::vector<std::unique_ptr<Pod>>& getPods() { return pods; }
 	const std::vector<std::unique_ptr<Pod>>& getPods() const { return pods; }
 

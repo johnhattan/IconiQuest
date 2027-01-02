@@ -9,32 +9,6 @@ namespace
 	constexpr u32 EditorIconGlyph = 0xF1B2;
 	constexpr u32 EditorIconInventory = 0xF5D4;
 
-	std::string capitalizeFirst(std::string value)
-	{
-		if (!value.empty())
-			value[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(value[0])));
-		return value;
-	}
-
-	std::string editorIcon(u32 codepoint)
-	{
-		std::string retVal;
-		if (codepoint <= 0x7F)
-			retVal += static_cast<char>(codepoint);
-		else if (codepoint <= 0x7FF)
-		{
-			retVal += static_cast<char>(0xC0 | (codepoint >> 6));
-			retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
-		}
-		else if (codepoint <= 0xFFFF)
-		{
-			retVal += static_cast<char>(0xE0 | (codepoint >> 12));
-			retVal += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
-			retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
-		}
-		return retVal;
-	}
-
 	bool isCodeProperty(const std::string& rKey)
 	{
 		return rKey.rfind("on", 0) == 0 && rKey.size() > 2 && std::isupper(static_cast<unsigned char>(rKey[2]));
@@ -45,14 +19,15 @@ namespace
 		bool open = !showHeader || ImGui::CollapsingHeader(rLabel, ImGuiTreeNodeFlags_DefaultOpen);
 		if (open)
 		{
-			static PropertyDictionary* codeEditProps = nullptr;
+			static observer_ptr<PropertyDictionary> codeEditProps = nullptr;
 			static std::string codeEditKey;
 			static char codeEditBuf[8192] = "";
 			bool openCodePopup = false;
 
+			std::vector<std::string> keys = rProps.allKeys();
 			f32 tableHeight = std::max(100.0f, ImGui::GetContentRegionAvail().y - (editable ? 34.0f : 0.0f));
 			f32 rowH = ImGui::GetFrameHeightWithSpacing();
-			f32 estimatedHeight = rowH * static_cast<f32>(rProps.allKeys().size() + 2);
+			f32 estimatedHeight = rowH * static_cast<f32>(keys.size() + 2);
 			ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
 			if (estimatedHeight > tableHeight)
 				tableFlags |= ImGuiTableFlags_ScrollY;
@@ -66,7 +41,7 @@ namespace
 				ImGui::TableHeadersRow();
 
 				std::string keyToRemove;
-				for (const std::string& rKey : rProps.allKeys())
+				for (const std::string& rKey : keys)
 				{
 					if (!(hideBoundsProps && (rKey == "x" || rKey == "y" || rKey == "w" || rKey == "h" || rKey == "width" || rKey == "height" || rKey == "container")))
 					{
@@ -137,11 +112,13 @@ namespace
 				{
 					if (codeEditProps)
 						codeEditProps->set(codeEditKey, unformatCode(codeEditBuf));
+					codeEditProps = nullptr;
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::SameLine();
 				if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f)))
 				{
+					codeEditProps = nullptr;
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::EndPopup();
@@ -190,7 +167,7 @@ namespace
 	{
 		if (pGlyph)
 		{
-			std::string label = editorIcon(EditorIconGlyph) + " " + pGlyph->getName();
+			std::string label = encodeUtf8(EditorIconGlyph) + " " + pGlyph->getName();
 			if (pGlyph->isHidden())
 				label += " [hidden]";
 
@@ -269,46 +246,10 @@ namespace
 		return retVal;
 	}
 
-	std::string podAnchorX(PodCorner corner)
-	{
-		std::string retVal = "left";
-		if (corner == PodCorner::TopRight || corner == PodCorner::BottomRight)
-			retVal = "right";
-		return retVal;
-	}
-
-	std::string podAnchorY(PodCorner corner)
-	{
-		std::string retVal = "top";
-		if (corner == PodCorner::BottomLeft || corner == PodCorner::BottomRight)
-			retVal = "bottom";
-		return retVal;
-	}
-
-	void setPodCornerFromAnchors(Pod& rPod, const std::string& rXAnchor, const std::string& rYAnchor)
-	{
-		bool xRight = rXAnchor == "right";
-		bool yBottom = rYAnchor == "bottom";
-		if (!xRight && !yBottom)
-			rPod.corner = PodCorner::TopLeft;
-		else if (xRight && !yBottom)
-			rPod.corner = PodCorner::TopRight;
-		else if (!xRight && yBottom)
-			rPod.corner = PodCorner::BottomLeft;
-		else
-			rPod.corner = PodCorner::BottomRight;
-	}
-
 	std::filesystem::path getEditorPrefsPath()
 	{
-		std::filesystem::path retVal;
-		char* prefPath = SDL_GetPrefPath("IconiQuest", "IconiQuest");
-		if (prefPath)
-		{
-			retVal = std::filesystem::path(prefPath) / "editor_prefs.cfg";
-			SDL_free(prefPath);
-		}
-		return retVal;
+		std::filesystem::path prefDir = getPrefDir();
+		return prefDir.empty() ? prefDir : (prefDir / "editor_prefs.cfg");
 	}
 
 } // namespace
@@ -372,26 +313,21 @@ bool EditorWindowState::open()
 	bool retVal = pWindow != nullptr;
 	if (!pWindow)
 	{
-		i32 openWidth = std::max(320, (i32)std::lround(popoutWinW));
-		i32 openHeight = std::max(320, (i32)std::lround(popoutWinH));
-		pWindow = SDL_CreateWindow(
+		i32 openWidth = std::max(320, static_cast<i32>(std::lround(popoutWinW)));
+		i32 openHeight = std::max(320, static_cast<i32>(std::lround(popoutWinH)));
+		SdlWindowPtr newWindow(SDL_CreateWindow(
 		    "IconiQuest Editor",
 		    openWidth,
 		    openHeight,
-		    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-		if (pWindow)
+		    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
+		if (newWindow)
 		{
 			if (popoutWinX >= 0.0f && popoutWinY >= 0.0f)
-				SDL_SetWindowPosition(pWindow, (i32)std::lround(popoutWinX), (i32)std::lround(popoutWinY));
-			pRenderer = SDL_CreateRenderer(pWindow, NULL);
-			if (!pRenderer)
+				SDL_SetWindowPosition(newWindow.get(), static_cast<i32>(std::lround(popoutWinX)), static_cast<i32>(std::lround(popoutWinY)));
+			SdlRendererPtr newRenderer(SDL_CreateRenderer(newWindow.get(), nullptr));
+			if (newRenderer)
 			{
-				SDL_DestroyWindow(pWindow);
-				pWindow = nullptr;
-			}
-			else
-			{
-				SDL_SetRenderVSync(pRenderer, 1);
+				SDL_SetRenderVSync(newRenderer.get(), 1);
 
 				ImGuiContext* prevCtx = ImGui::GetCurrentContext();
 				pContext = ImGui::CreateContext();
@@ -405,11 +341,13 @@ bool EditorWindowState::open()
 				style.FrameRounding = 4.0f;
 				style.PopupRounding = 4.0f;
 
-				ImGui_ImplSDL3_InitForSDLRenderer(pWindow, pRenderer);
-				ImGui_ImplSDLRenderer3_Init(pRenderer);
+				ImGui_ImplSDL3_InitForSDLRenderer(newWindow.get(), newRenderer.get());
+				ImGui_ImplSDLRenderer3_Init(newRenderer.get());
 				appliedDpiScale = 1.0f;
-				applyImGuiDpiScale(resolveDpiScale(pWindow, pRenderer), appliedDpiScale);
+				applyImGuiDpiScale(resolveDpiScale(newWindow.get(), newRenderer.get()), appliedDpiScale);
 				ImGui::SetCurrentContext(prevCtx);
+				pWindow = std::move(newWindow);
+				pRenderer = std::move(newRenderer);
 				poppedOut = true;
 				retVal = true;
 			}
@@ -432,16 +370,8 @@ void EditorWindowState::close()
 		pContext = nullptr;
 		ImGui::SetCurrentContext(prevCtx);
 	}
-	if (pRenderer)
-	{
-		SDL_DestroyRenderer(pRenderer);
-		pRenderer = nullptr;
-	}
-	if (pWindow)
-	{
-		SDL_DestroyWindow(pWindow);
-		pWindow = nullptr;
-	}
+	pRenderer.reset();
+	pWindow.reset();
 	appliedDpiScale = 1.0f;
 	poppedOut = false;
 }
@@ -467,32 +397,6 @@ i32 hitTestResizeCorner(const Camera& rCamera, const f32Rectangle& rWorldBounds,
 		if (screenCorners[c].distance(rMousePt) <= 10.0f)
 		{
 			rOutAnchorWorld = oppositeWorld[c];
-			retVal = c;
-		}
-	}
-	return retVal;
-}
-
-i32 hitTestResizeCornerScreen(const f32Rectangle& rScreenBounds, const f32Point& rMousePt, f32Point& rOutAnchorScreen)
-{
-	i32 retVal = -1;
-	f32Point screenCorners[4] = {
-		{ rScreenBounds.x, rScreenBounds.y },
-		{ rScreenBounds.x + rScreenBounds.w, rScreenBounds.y },
-		{ rScreenBounds.x, rScreenBounds.y + rScreenBounds.h },
-		{ rScreenBounds.x + rScreenBounds.w, rScreenBounds.y + rScreenBounds.h }
-	};
-	f32Point oppositeScreen[4] = {
-		{ rScreenBounds.x + rScreenBounds.w, rScreenBounds.y + rScreenBounds.h },
-		{ rScreenBounds.x, rScreenBounds.y + rScreenBounds.h },
-		{ rScreenBounds.x + rScreenBounds.w, rScreenBounds.y },
-		{ rScreenBounds.x, rScreenBounds.y }
-	};
-	for (i32 c = 0; c < 4 && retVal < 0; ++c)
-	{
-		if (screenCorners[c].distance(rMousePt) <= 10.0f)
-		{
-			rOutAnchorScreen = oppositeScreen[c];
 			retVal = c;
 		}
 	}
@@ -530,26 +434,27 @@ EditorPrefs loadEditorPrefs()
 		std::string line;
 		while (std::getline(in, line))
 		{
-			if (line.rfind("poppedOut=", 0) == 0)
-				prefs.poppedOut = (line.substr(10) == "1" || line.substr(10) == "true");
-			else if (line.rfind("winX=", 0) == 0)
-				prefs.winX = std::stof(line.substr(5));
-			else if (line.rfind("winY=", 0) == 0)
-				prefs.winY = std::stof(line.substr(5));
-			else if (line.rfind("winW=", 0) == 0)
-				prefs.winW = std::stof(line.substr(5));
-			else if (line.rfind("winH=", 0) == 0)
-				prefs.winH = std::stof(line.substr(5));
-			else if (line.rfind("propsWidth=", 0) == 0)
-				prefs.propsWidth = std::stof(line.substr(11));
-			else if (line.rfind("popoutWinX=", 0) == 0)
-				prefs.popoutWinX = std::stof(line.substr(11));
-			else if (line.rfind("popoutWinY=", 0) == 0)
-				prefs.popoutWinY = std::stof(line.substr(11));
-			else if (line.rfind("popoutWinW=", 0) == 0)
-				prefs.popoutWinW = std::stof(line.substr(11));
-			else if (line.rfind("popoutWinH=", 0) == 0)
-				prefs.popoutWinH = std::stof(line.substr(11));
+			std::string_view lineView = line;
+			if (lineView.starts_with("poppedOut="))
+				prefs.poppedOut = (lineView.substr(10) == "1" || lineView.substr(10) == "true");
+			else if (lineView.starts_with("winX="))
+				tryParseFloat(lineView.substr(5), prefs.winX);
+			else if (lineView.starts_with("winY="))
+				tryParseFloat(lineView.substr(5), prefs.winY);
+			else if (lineView.starts_with("winW="))
+				tryParseFloat(lineView.substr(5), prefs.winW);
+			else if (lineView.starts_with("winH="))
+				tryParseFloat(lineView.substr(5), prefs.winH);
+			else if (lineView.starts_with("propsWidth="))
+				tryParseFloat(lineView.substr(11), prefs.propsWidth);
+			else if (lineView.starts_with("popoutWinX="))
+				tryParseFloat(lineView.substr(11), prefs.popoutWinX);
+			else if (lineView.starts_with("popoutWinY="))
+				tryParseFloat(lineView.substr(11), prefs.popoutWinY);
+			else if (lineView.starts_with("popoutWinW="))
+				tryParseFloat(lineView.substr(11), prefs.popoutWinW);
+			else if (lineView.starts_with("popoutWinH="))
+				tryParseFloat(lineView.substr(11), prefs.popoutWinH);
 		}
 	}
 	return prefs;
@@ -584,77 +489,36 @@ void saveEditorPopOutPref(bool poppedOut)
 	saveEditorPrefs(prefs);
 }
 
-void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, EditorWindowState& rEditorWin, bool& rEditorEditMode)
+namespace
 {
-	EditorSelectionType& editorSelection = rEditor.selectionType;
-	observer_ptr<Pod>& selectedPod = rEditor.selectedPod;
-	i32& selectedPodSlot = rEditor.selectedPodSlot;
-	std::string& selectedPodLabel = rEditor.selectedPodLabel;
-
-	observer_ptr<Glyph>& selectedGlyph = rEditor.selectedGlyph;
-	if (selectedGlyph)
+	std::filesystem::path findNextExportPath(const std::filesystem::path& rDir, const char* pStem, const char* pExt)
 	{
-		editorSelection = EditorSelectionType::Glyph;
-		selectedPod = nullptr;
-		selectedPodSlot = -1;
-	}
-	else if (rEditor.selectedLocation)
-	{
-		editorSelection = EditorSelectionType::Location;
-		selectedPod = nullptr;
-		selectedPodSlot = -1;
+		std::filesystem::path retVal;
+		for (i32 idx = 0; idx < 1000 && retVal.empty(); ++idx)
+		{
+			std::filesystem::path candidate = rDir / fmt::format("{}{:03d}{}", pStem, idx, pExt);
+			if (!std::filesystem::exists(candidate))
+				retVal = candidate;
+		}
+		return retVal;
 	}
 
-	static EditorPrefs savedPrefs = loadEditorPrefs();
-	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_None;
-	if (rEditorWin.poppedOut)
+	void renderTreePane(World& rWorld, EditorState& rEditor, EditorWindowState& rEditorWin, bool& rEditorEditMode, f32 leftWidth)
 	{
-		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
-		ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize, ImGuiCond_Always);
-		windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar;
-	}
-	else
-	{
-		ImGui::SetNextWindowPos(ImVec2(savedPrefs.winX, savedPrefs.winY), ImGuiCond_Always);
-		ImGui::SetNextWindowSize(ImVec2(savedPrefs.winW, savedPrefs.winH), ImGuiCond_Always);
-		ImGui::SetNextWindowCollapsed(false, ImGuiCond_FirstUseEver);
-	}
-
-	if (ImGui::Begin("Editor / Debug", &rVisible, windowFlags))
-	{
-		static f32 propsWidth = savedPrefs.propsWidth;
-		const f32 splitterWidth = 6.0f;
-		f32 availWidth = ImGui::GetContentRegionAvail().x;
-		if (propsWidth < 0.0f)
-			propsWidth = availWidth * 0.5f;
-		f32 minLeftWidth = 180.0f;
-		f32 minPropsWidth = 200.0f;
-		if (availWidth > minLeftWidth + minPropsWidth + splitterWidth)
-			propsWidth = std::clamp(propsWidth, minPropsWidth, availWidth - minLeftWidth - splitterWidth);
-		f32 leftWidth = std::max(100.0f, availWidth - propsWidth - splitterWidth);
+		EditorSelectionType& editorSelection = rEditor.selectionType;
+		observer_ptr<Glyph>& selectedGlyph = rEditor.selectedGlyph;
+		observer_ptr<Pod>& selectedPod = rEditor.selectedPod;
+		i32& selectedPodSlot = rEditor.selectedPodSlot;
+		std::string& selectedPodLabel = rEditor.selectedPodLabel;
 
 		ImGui::BeginChild("EditorTreePane", ImVec2(leftWidth, 0.0f), ImGuiChildFlags_None);
 
 		static std::string lastSaveMessage;
-		auto findNextExportPath = [](const std::filesystem::path& rDir, const char* pStem, const char* pExt) {
-			std::filesystem::path retVal;
-			for (i32 idx = 0; idx < 1000 && retVal.empty(); ++idx)
-			{
-				char filename[64] = "";
-				std::snprintf(filename, sizeof(filename), "%s%03d%s", pStem, idx, pExt);
-				std::filesystem::path candidate = rDir / filename;
-				if (!std::filesystem::exists(candidate))
-					retVal = candidate;
-			}
-			return retVal;
-		};
 		if (ImGui::Button("Save"))
 		{
-			char* prefPath = SDL_GetPrefPath("IconiQuest", "IconiQuest");
-			if (prefPath)
+			std::filesystem::path saveDir = getPrefDir();
+			if (!saveDir.empty())
 			{
-				std::filesystem::path saveDir(prefPath);
-				SDL_free(prefPath);
 				std::filesystem::path savePath = findNextExportPath(saveDir, "save", ".xml");
 				if (!savePath.empty() && IqXmlLoader::saveWorld(rWorld, savePath.string()))
 					lastSaveMessage = "Saved " + savePath.filename().string();
@@ -673,9 +537,8 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 		}
 		ImGui::SameLine();
 		if (!lastSaveMessage.empty())
-		{
 			ImGui::TextDisabled("%s", lastSaveMessage.c_str());
-		}
+
 		if (ImGui::Button(rEditorWin.poppedOut ? "Dock In Game" : "Pop Out Window"))
 			rEditorWin.toggleRequested = true;
 		ImGui::SameLine();
@@ -710,11 +573,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 			if (!rEditorEditMode)
 			{
 				rEditor.clearEditFocus();
-				selectedGlyph = nullptr;
-				rEditor.selectedLocation = nullptr;
-				selectedPod = nullptr;
-				selectedPodSlot = -1;
-				editorSelection = EditorSelectionType::None;
+				rEditor.clearSelection();
 				if (rEditor.worldOverview)
 				{
 					rEditor.worldOverview = false;
@@ -728,28 +587,19 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 				const auto& rPods = rWorld.getPods();
 				for (uindex podIndex = 0; (podIndex < rPods.size()) && !rEditor.editFocusLocked; ++podIndex)
 				{
-					if (rPods[podIndex])
-					{
-						const Pod& rPod = *rPods[podIndex];
-						if (rPod.definedInMap && rPod.isExpanded)
-						{
-							rEditor.lockEditFocusToPod(rPod.name);
-						}
-					}
+					if (rPods[podIndex] && rPods[podIndex]->definedInMap && rPods[podIndex]->isExpanded)
+						rEditor.lockEditFocusToPod(rPods[podIndex]->name);
 				}
 			}
 		}
 
-		std::string worldHeader = editorIcon(EditorIconWorld) + "  World";
+		std::string worldHeader = encodeUtf8(EditorIconWorld) + "  World";
 		if (ImGui::CollapsingHeader(worldHeader.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			bool worldSelected = (editorSelection == EditorSelectionType::World && !selectedGlyph && !rEditor.selectedLocation);
 			if (ImGui::Selectable("World Properties", worldSelected))
 			{
-				selectedGlyph = nullptr;
-				rEditor.selectedLocation = nullptr;
-				selectedPod = nullptr;
-				selectedPodSlot = -1;
+				rEditor.clearSelection();
 				editorSelection = EditorSelectionType::World;
 			}
 
@@ -762,9 +612,9 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 				std::string locName = newLocName[0] != '\0' ? std::string(newLocName) : generateUniqueLocationName(rWorld);
 				if (!rWorld.findLocation(locName))
 				{
-					f32 nextX = (f32)rWorld.getLocations().size() * 900.0f;
+					f32 nextX = static_cast<f32>(rWorld.getLocations().size()) * 900.0f;
 					auto pNewLoc = std::make_unique<Location>(locName, &rWorld);
-					pNewLoc->props.setOrg("x", fmt::format("{}", nextX));
+					pNewLoc->props.setOrg("x", fmt::to_string(nextX));
 					pNewLoc->props.setOrg("y", "0");
 					pNewLoc->setBounds(f32Rectangle(nextX, 0.0f, 800.0f, 600.0f));
 					rWorld.addLocation(std::move(pNewLoc));
@@ -793,7 +643,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 				if (pLoc)
 				{
 					bool isCurrent = (pLoc.get() == pLocation.get());
-					std::string locLabel = fmt::format("{} {} ({})", editorIcon(EditorIconLocation), pLoc->getName(), pLoc->getAllGlyphs().size());
+					std::string locLabel = fmt::format("{} {} ({})", encodeUtf8(EditorIconLocation), pLoc->getName(), pLoc->getAllGlyphs().size());
 					if (isCurrent)
 						locLabel += " [current]";
 
@@ -901,8 +751,8 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 				Pod& rPod = *rPods[podIndex];
 				if (rPod.definedInMap)
 				{
-					std::string podName = rPod.name.empty() ? ("Pod " + std::to_string((int)podIndex + 1)) : capitalizeFirst(rPod.name);
-					std::string podLabel = editorIcon(EditorIconInventory) + " " + podName + " (" + std::to_string(rPod.glyphs.size()) + ")";
+					std::string podName = rPod.name.empty() ? fmt::format("Pod {}", static_cast<int>(podIndex) + 1) : capitalizeFirst(rPod.name);
+					std::string podLabel = fmt::format("{} {} ({})", encodeUtf8(EditorIconInventory), podName, rPod.glyphs.size());
 					ImGuiTreeNodeFlags podFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
 					if (editorSelection == EditorSelectionType::Pod && selectedPod == &rPod && selectedPodSlot < 0)
 						podFlags |= ImGuiTreeNodeFlags_Selected;
@@ -931,9 +781,9 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 						ImGui::SameLine();
 						if (ImGui::Button("+ Add Glyph"))
 						{
-							std::string sName = newPodGlyphName[0] != '\0' ? std::string(newPodGlyphName) : fmt::format("glyph_{}", (int)rPod.glyphs.size() + 1);
-							f32 sx = 38.0f + (f32)(rPod.glyphs.size() % 4) * 56.0f;
-							f32 sy = 38.0f + (f32)(rPod.glyphs.size() / 4.0f) * 56.0f;
+							std::string sName = newPodGlyphName[0] != '\0' ? std::string(newPodGlyphName) : fmt::format("glyph_{}", static_cast<int>(rPod.glyphs.size()) + 1);
+							f32 sx = 38.0f + static_cast<f32>(rPod.glyphs.size() % 4) * 56.0f;
+							f32 sy = 38.0f + static_cast<f32>(rPod.glyphs.size() / 4.0f) * 56.0f;
 							auto pSlot = std::make_unique<Glyph>(sName, &rPod, f32Point(sx, sy), f32Size(44.0f, 44.0f));
 							pSlot->props.setOrg("name", sName);
 							pSlot->props.setOrg("glyph", "glyphMouse");
@@ -941,7 +791,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 							selectedGlyph = nullptr;
 							rEditor.selectedLocation = nullptr;
 							selectedPod = &rPod;
-							selectedPodSlot = (i32)rPod.glyphs.size() - 1;
+							selectedPodSlot = static_cast<i32>(rPod.glyphs.size()) - 1;
 							selectedPodLabel = podName + " Pod";
 							editorSelection = EditorSelectionType::PodGlyph;
 							newPodGlyphName[0] = '\0';
@@ -950,9 +800,9 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 						for (uindex slotIndex = 0; slotIndex < rPod.glyphs.size(); ++slotIndex)
 						{
 							const auto& pSlot = rPod.glyphs[slotIndex];
-							std::string slotName = (!pSlot || pSlot->getName().empty()) ? fmt::format("glyph_{}", (int)slotIndex + 1) : pSlot->getName();
-							std::string slotLabel = editorIcon(EditorIconGlyph) + " " + slotName;
-							bool selected = editorSelection == EditorSelectionType::PodGlyph && selectedPod == &rPod && selectedPodSlot == (i32)slotIndex;
+							std::string slotName = (!pSlot || pSlot->getName().empty()) ? fmt::format("glyph_{}", static_cast<int>(slotIndex) + 1) : pSlot->getName();
+							std::string slotLabel = encodeUtf8(EditorIconGlyph) + " " + slotName;
+							bool selected = editorSelection == EditorSelectionType::PodGlyph && selectedPod == &rPod && selectedPodSlot == static_cast<i32>(slotIndex);
 							observer_ptr<Glyph> pAcceptedGlyph = (pSlot && !pSlot->getChildren().empty()) ? pSlot->getChildren().back().get() : nullptr;
 							bool hasChild = pAcceptedGlyph != nullptr;
 							ImGuiTreeNodeFlags slotFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
@@ -960,7 +810,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 								slotFlags |= ImGuiTreeNodeFlags_Selected;
 							if (!hasChild)
 								slotFlags |= ImGuiTreeNodeFlags_Leaf;
-							bool slotOpen = ImGui::TreeNodeEx((void*)(pSlot.get()), slotFlags, "%s", slotLabel.c_str());
+							bool slotOpen = ImGui::TreeNodeEx(static_cast<void*>(pSlot.get()), slotFlags, "%s", slotLabel.c_str());
 							if (ImGui::BeginDragDropTarget())
 							{
 								if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("IQ_GLYPH_PTR"))
@@ -975,7 +825,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 								selectedGlyph = nullptr;
 								rEditor.selectedLocation = nullptr;
 								selectedPod = &rPod;
-								selectedPodSlot = (i32)slotIndex;
+								selectedPodSlot = static_cast<i32>(slotIndex);
 								selectedPodLabel = podName + " Pod";
 								editorSelection = EditorSelectionType::PodGlyph;
 							}
@@ -983,7 +833,7 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 							{
 								if (hasChild)
 								{
-									std::string childLabel = editorIcon(EditorIconGlyph) + " " + pAcceptedGlyph->getName();
+									std::string childLabel = encodeUtf8(EditorIconGlyph) + " " + pAcceptedGlyph->getName();
 									bool childSelected = (selectedGlyph == pAcceptedGlyph);
 									ImGui::Indent();
 									if (ImGui::Selectable(childLabel.c_str(), childSelected))
@@ -1013,6 +863,427 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 			}
 		}
 		ImGui::EndChild();
+	}
+
+	void syncEditorLayoutPrefs(EditorWindowState& rEditorWin, EditorPrefs& rSavedPrefs, f32 propsWidth)
+	{
+		bool layoutChanged = false;
+		if (!rEditorWin.poppedOut)
+		{
+			ImVec2 wp = ImGui::GetWindowPos();
+			ImVec2 ws = ImGui::GetWindowSize();
+			if (wp.x != rSavedPrefs.winX || wp.y != rSavedPrefs.winY || ws.x != rSavedPrefs.winW || ws.y != rSavedPrefs.winH)
+			{
+				rSavedPrefs.winX = wp.x;
+				rSavedPrefs.winY = wp.y;
+				rSavedPrefs.winW = ws.x;
+				rSavedPrefs.winH = ws.y;
+				layoutChanged = true;
+			}
+		}
+		else if (rEditorWin.pWindow)
+		{
+			i32 popX = 0, popY = 0, popW = 0, popH = 0;
+			SDL_GetWindowPosition(rEditorWin.pWindow.get(), &popX, &popY);
+			SDL_GetWindowSize(rEditorWin.pWindow.get(), &popW, &popH);
+			if (static_cast<f32>(popX) != rSavedPrefs.popoutWinX || static_cast<f32>(popY) != rSavedPrefs.popoutWinY ||
+			    static_cast<f32>(popW) != rSavedPrefs.popoutWinW || static_cast<f32>(popH) != rSavedPrefs.popoutWinH)
+			{
+				rSavedPrefs.popoutWinX = static_cast<f32>(popX);
+				rSavedPrefs.popoutWinY = static_cast<f32>(popY);
+				rSavedPrefs.popoutWinW = static_cast<f32>(popW);
+				rSavedPrefs.popoutWinH = static_cast<f32>(popH);
+				layoutChanged = true;
+			}
+			rEditorWin.popoutWinX = static_cast<f32>(popX);
+			rEditorWin.popoutWinY = static_cast<f32>(popY);
+			rEditorWin.popoutWinW = static_cast<f32>(popW);
+			rEditorWin.popoutWinH = static_cast<f32>(popH);
+		}
+		if (propsWidth != rSavedPrefs.propsWidth)
+		{
+			rSavedPrefs.propsWidth = propsWidth;
+			layoutChanged = true;
+		}
+		if (rSavedPrefs.poppedOut != rEditorWin.poppedOut)
+		{
+			rSavedPrefs.poppedOut = rEditorWin.poppedOut;
+			layoutChanged = true;
+		}
+		if (layoutChanged)
+			saveEditorPrefs(rSavedPrefs);
+	}
+
+	void renderGlyphInspector(World& rWorld, EditorState& rEditor)
+	{
+		observer_ptr<Glyph>& selectedGlyph = rEditor.selectedGlyph;
+		ImGui::AlignTextToFramePadding();
+		ImGui::Text("%s  Glyph:", encodeUtf8(EditorIconGlyph).c_str());
+		ImGui::SameLine();
+		char nameBufGlyph[128] = "";
+		std::snprintf(nameBufGlyph, sizeof(nameBufGlyph), "%s", selectedGlyph->getName().c_str());
+		ImGui::SetNextItemWidth(160.0f);
+		if (ImGui::InputText("##GlyphName", nameBufGlyph, sizeof(nameBufGlyph)))
+		{
+			std::string newName(nameBufGlyph);
+			if (!newName.empty())
+				selectedGlyph->setName(newName);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Delete Glyph"))
+		{
+			AnimationManager::instance().clear();
+			if (rWorld.clickedGlyph == selectedGlyph)
+				rWorld.clickedGlyph = nullptr;
+			if (rWorld.glyphBeingDragged == selectedGlyph)
+				rWorld.glyphBeingDragged = nullptr;
+			if (rWorld.noteAnchorGlyph == selectedGlyph)
+				rWorld.noteAnchorGlyph = nullptr;
+			observer_ptr<GlyphContainer> pGlyphLoc = selectedGlyph->getLocation();
+			if (pGlyphLoc)
+				pGlyphLoc->removeGlyph(selectedGlyph);
+			selectedGlyph = nullptr;
+			rEditor.selectionType = EditorSelectionType::None;
+		}
+
+		if (selectedGlyph)
+		{
+			ImGui::TextDisabled("ID: %s", selectedGlyph->getId().c_str());
+
+			observer_ptr<GlyphContainer> pGlyphLoc = selectedGlyph->getLocation();
+			if (pGlyphLoc)
+			{
+				observer_ptr<Glyph> currParent = selectedGlyph->getParent();
+				std::string parentName = currParent ? currParent->getName() : "(Location Root)";
+				if (ImGui::BeginCombo("Parent", parentName.c_str()))
+				{
+					if (ImGui::Selectable("(Location Root)", !currParent))
+						pGlyphLoc->reparentGlyph(selectedGlyph, nullptr);
+
+					for (observer_ptr<Glyph> candidate : pGlyphLoc->getAllGlyphs())
+					{
+						if (candidate && candidate != selectedGlyph && !candidate->isDescendantOf(selectedGlyph))
+						{
+							bool isSelected = (currParent == candidate);
+							if (ImGui::Selectable(candidate->getName().c_str(), isSelected))
+								pGlyphLoc->reparentGlyph(selectedGlyph, candidate);
+						}
+					}
+					ImGui::EndCombo();
+				}
+			}
+
+			if (ImGui::BeginCombo("Move to Location", selectedGlyph->getLocation() ? selectedGlyph->getLocation()->getName().c_str() : "(none)"))
+			{
+				for (const auto& pLoc : rWorld.getLocations())
+				{
+					if (pLoc)
+					{
+						bool isCurrent = (selectedGlyph->getLocation() == pLoc.get());
+						if (ImGui::Selectable(pLoc->getName().c_str(), isCurrent) && !isCurrent)
+						{
+							f32Point localOffset(pLoc->getBounds().w * 0.5f, pLoc->getBounds().h * 0.5f);
+							pLoc->takeGlyph(selectedGlyph);
+							selectedGlyph->setPos(localOffset);
+						}
+					}
+				}
+				ImGui::EndCombo();
+			}
+
+			f32Point pos = selectedGlyph->getPos();
+			f32Point worldPos = selectedGlyph->getWorldPos();
+			f32 size[2] = { selectedGlyph->getWidth(), selectedGlyph->getHeight() };
+			f32 numW = ImGui::CalcTextSize("9999.9").x + ImGui::GetStyle().FramePadding.x * 2.0f + 4.0f;
+
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Pos(");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphPosX", &pos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+				selectedGlyph->setPos(pos);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(",");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphPosY", &pos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
+				selectedGlyph->setPos(pos);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(") Size(");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphSizeW", &size[0], 1.0f, 1.0f, 4096.0f, "%.1f"))
+				selectedGlyph->setSize(size[0], size[1]);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(",");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphSizeH", &size[1], 1.0f, 1.0f, 4096.0f, "%.1f"))
+				selectedGlyph->setSize(size[0], size[1]);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(")");
+
+			std::string tintHex = selectedGlyph->props.get("tint");
+			Color tintColor = tintHex.empty() ? Color(255, 255, 255, 255) : Color::fromHex(tintHex);
+			f32 tintRgba[4];
+			tintColor.toFloatRgba(tintRgba);
+			if (ImGui::ColorEdit4("Tint", tintRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
+				selectedGlyph->props.set("tint", Color::fromFloatRgba(tintRgba).toHex());
+			if (!tintHex.empty())
+			{
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Clear##Tint"))
+					selectedGlyph->props.remove("tint");
+			}
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("World Pos(");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphWorldPosX", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
+				selectedGlyph->setWorldPos(worldPos);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(",");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::SetNextItemWidth(numW);
+			if (ImGui::DragFloat("##GlyphWorldPosY", &worldPos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
+				selectedGlyph->setWorldPos(worldPos);
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextUnformatted(")");
+
+			renderPropertyTable("Glyph Properties", selectedGlyph->props, true, false, true);
+		}
+	}
+
+	void renderLocationInspector(World& rWorld, EditorState& rEditor)
+	{
+		observer_ptr<Location> selLoc = rEditor.selectedLocation;
+		ImGui::AlignTextToFramePadding();
+		ImGui::Text("%s  Location:", encodeUtf8(EditorIconLocation).c_str());
+		ImGui::SameLine();
+		char locNameBuf[128] = "";
+		std::snprintf(locNameBuf, sizeof(locNameBuf), "%s", selLoc->getName().c_str());
+		ImGui::SetNextItemWidth(180.0f);
+		if (ImGui::InputText("##LocationName", locNameBuf, sizeof(locNameBuf)))
+		{
+			std::string newName(locNameBuf);
+			if (!newName.empty() && !rWorld.findLocation(newName))
+				selLoc->setName(newName);
+		}
+		ImGui::TextDisabled("ID: %s", selLoc->getId().c_str());
+
+		f32Rectangle bounds = selLoc->getBounds();
+		f32 pos[2] = { bounds.x, bounds.y };
+		f32 size[2] = { bounds.w, bounds.h };
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Pos(");
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::SetNextItemWidth(150.0f);
+		if (ImGui::DragFloat2("##LocPos", pos, 1.0f, 0.0f, 0.0f, "%.1f"))
+		{
+			bounds.x = pos[0];
+			bounds.y = pos[1];
+			selLoc->setBounds(bounds);
+		}
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::TextUnformatted(")  Size(");
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::SetNextItemWidth(150.0f);
+		if (ImGui::DragFloat2("##LocSize", size, 1.0f, 16.0f, 8192.0f, "%.1f"))
+		{
+			bounds.w = size[0];
+			bounds.h = size[1];
+			selLoc->setBounds(bounds);
+		}
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::TextUnformatted(")");
+
+		std::string bgHex = selLoc->props.get("colorBackground");
+		Color bgColor = bgHex.empty() ? Color(0, 0, 0, 255) : Color::fromHex(bgHex);
+		f32 bgRgba[4];
+		bgColor.toFloatRgba(bgRgba);
+		if (ImGui::ColorEdit4("Background", bgRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
+			selLoc->props.set("colorBackground", Color::fromFloatRgba(bgRgba).toHex());
+		if (!bgHex.empty())
+		{
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Clear##Bg"))
+				selLoc->props.remove("colorBackground");
+		}
+
+		renderPropertyTable("Location Properties", selLoc->props, true, false, true);
+	}
+
+	void renderPodInspector(EditorState& rEditor)
+	{
+		observer_ptr<Pod> selectedPod = rEditor.selectedPod;
+		ImGui::AlignTextToFramePadding();
+		ImGui::Text("%s  Pod:", encodeUtf8(EditorIconInventory).c_str());
+		ImGui::SameLine();
+		char podNameBuf[128] = "";
+		std::snprintf(podNameBuf, sizeof(podNameBuf), "%s", selectedPod->name.c_str());
+		ImGui::SetNextItemWidth(180.0f);
+		if (ImGui::InputText("##PodName", podNameBuf, sizeof(podNameBuf)))
+		{
+			std::string newName(podNameBuf);
+			if (!newName.empty())
+			{
+				selectedPod->name = newName;
+				selectedPod->props.set("name", newName);
+			}
+		}
+		ImGui::TextDisabled("Glyphs: %zu", selectedPod->glyphs.size());
+
+		auto [defXAnchor, defYAnchor] = podCornerToAnchors(selectedPod->corner);
+		std::string xAnchor = selectedPod->props.get("x", defXAnchor);
+		std::string yAnchor = selectedPod->props.get("y", defYAnchor);
+		f32 pos[2] = { xAnchor == "right" ? 1.0f : 0.0f, yAnchor == "bottom" ? 1.0f : 0.0f };
+		f32 size[2] = { selectedPod->expandedWidth, selectedPod->expandedHeight };
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Pos(");
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::SetNextItemWidth(150.0f);
+		if (ImGui::DragFloat2("##PodPos", pos, 0.02f, 0.0f, 1.0f, "%.2f"))
+		{
+			xAnchor = pos[0] >= 0.5f ? "right" : "left";
+			yAnchor = pos[1] >= 0.5f ? "bottom" : "top";
+			selectedPod->corner = podCornerFromAnchors(selectedPod->corner, xAnchor, yAnchor);
+			selectedPod->props.set("x", xAnchor);
+			selectedPod->props.set("y", yAnchor);
+		}
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::TextUnformatted(")  Size(");
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::SetNextItemWidth(150.0f);
+		if (ImGui::DragFloat2("##PodSize", size, 1.0f, 16.0f, 8192.0f, "%.1f"))
+		{
+			selectedPod->expandedWidth = size[0];
+			selectedPod->expandedHeight = size[1];
+			selectedPod->props.setFloat("width", selectedPod->expandedWidth);
+			selectedPod->props.setFloat("height", selectedPod->expandedHeight);
+		}
+		ImGui::SameLine(0.0f, 2.0f);
+		ImGui::TextUnformatted(")");
+
+		ImGui::DragFloat("Icon Size", &selectedPod->iconSize, 1.0f, 8.0f, 512.0f);
+		ImGui::DragFloat("Anim Duration", &selectedPod->animationDuration, 0.05f, 0.05f, 5.0f);
+		ImGui::Checkbox("Expanded", &selectedPod->isExpanded);
+
+		char glyphBuf[128] = "";
+		std::snprintf(glyphBuf, sizeof(glyphBuf), "%s", selectedPod->glyphName.c_str());
+		if (ImGui::InputText("Glyph", glyphBuf, sizeof(glyphBuf)))
+		{
+			selectedPod->glyphName = glyphBuf;
+			selectedPod->props.set("glyph", selectedPod->glyphName);
+		}
+
+		char easingBuf[128] = "";
+		std::snprintf(easingBuf, sizeof(easingBuf), "%s", selectedPod->easingName.c_str());
+		if (ImGui::InputText("Easing", easingBuf, sizeof(easingBuf)))
+		{
+			selectedPod->easingName = easingBuf;
+			selectedPod->easing = resolveEasing(selectedPod->easingName, "linear");
+		}
+
+		renderPropertyTable("Pod Properties", selectedPod->props, true, false, false);
+	}
+
+	void renderPodGlyphInspector(EditorState& rEditor)
+	{
+		observer_ptr<Pod> selectedPod = rEditor.selectedPod;
+		Glyph& rSlot = *selectedPod->glyphs[static_cast<uindex>(rEditor.selectedPodSlot)];
+		ImGui::AlignTextToFramePadding();
+		ImGui::Text("%s  Pod Glyph:", encodeUtf8(EditorIconGlyph).c_str());
+		ImGui::SameLine();
+		char glyphNameBuf[128] = "";
+		std::snprintf(glyphNameBuf, sizeof(glyphNameBuf), "%s", rSlot.getName().c_str());
+		ImGui::SetNextItemWidth(180.0f);
+		if (ImGui::InputText("##PodGlyphName", glyphNameBuf, sizeof(glyphNameBuf)))
+			rSlot.setName(glyphNameBuf);
+		ImGui::SameLine();
+		bool slotDeleted = false;
+		if (ImGui::Button("Delete Glyph"))
+		{
+			selectedPod->glyphs.erase(selectedPod->glyphs.begin() + rEditor.selectedPodSlot);
+			rEditor.selectedPodSlot = -1;
+			rEditor.selectionType = EditorSelectionType::Pod;
+			slotDeleted = true;
+		}
+
+		if (!slotDeleted)
+		{
+			f32Point slotPos = rSlot.getPos();
+			f32 pos[2] = { slotPos.x, slotPos.y };
+			f32 size[2] = { rSlot.getWidth(), rSlot.getHeight() };
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Pos(");
+			ImGui::SameLine(0.0f, 2.0f);
+			ImGui::SetNextItemWidth(150.0f);
+			if (ImGui::DragFloat2("##PodGlyphPos", pos, 1.0f, 0.0f, 0.0f, "%.1f"))
+				rSlot.setPos({ pos[0], pos[1] });
+			ImGui::SameLine(0.0f, 2.0f);
+			ImGui::TextUnformatted(")  Size(");
+			ImGui::SameLine(0.0f, 2.0f);
+			ImGui::SetNextItemWidth(150.0f);
+			if (ImGui::DragFloat2("##PodGlyphSize", size, 1.0f, 8.0f, 2048.0f, "%.1f"))
+				rSlot.setSize(size[0], size[1]);
+			ImGui::SameLine(0.0f, 2.0f);
+			ImGui::TextUnformatted(")");
+
+			char glyphAssetBuf[128] = "";
+			std::snprintf(glyphAssetBuf, sizeof(glyphAssetBuf), "%s", rSlot.props.get("glyph").c_str());
+			if (ImGui::InputText("Glyph", glyphAssetBuf, sizeof(glyphAssetBuf)))
+				rSlot.props.set("glyph", glyphAssetBuf);
+
+			renderPropertyTable("Pod Glyph Properties", rSlot.props, true, false, true);
+		}
+	}
+} // namespace
+
+void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, EditorWindowState& rEditorWin, bool& rEditorEditMode)
+{
+	if (rEditor.selectedGlyph)
+	{
+		rEditor.selectionType = EditorSelectionType::Glyph;
+		rEditor.selectedPod = nullptr;
+		rEditor.selectedPodSlot = -1;
+	}
+	else if (rEditor.selectedLocation)
+	{
+		rEditor.selectionType = EditorSelectionType::Location;
+		rEditor.selectedPod = nullptr;
+		rEditor.selectedPodSlot = -1;
+	}
+
+	static EditorPrefs savedPrefs = loadEditorPrefs();
+	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_None;
+	if (rEditorWin.poppedOut)
+	{
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize, ImGuiCond_Always);
+		windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar;
+	}
+	else
+	{
+		ImGui::SetNextWindowPos(ImVec2(savedPrefs.winX, savedPrefs.winY), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(savedPrefs.winW, savedPrefs.winH), ImGuiCond_Always);
+		ImGui::SetNextWindowCollapsed(false, ImGuiCond_FirstUseEver);
+	}
+
+	if (ImGui::Begin("Editor / Debug", &rVisible, windowFlags))
+	{
+		static f32 propsWidth = savedPrefs.propsWidth;
+		const f32 splitterWidth = 6.0f;
+		f32 availWidth = ImGui::GetContentRegionAvail().x;
+		if (propsWidth < 0.0f)
+			propsWidth = availWidth * 0.5f;
+		const f32 minLeftWidth = 180.0f;
+		const f32 minPropsWidth = 200.0f;
+		if (availWidth > minLeftWidth + minPropsWidth + splitterWidth)
+			propsWidth = std::clamp(propsWidth, minPropsWidth, availWidth - minLeftWidth - splitterWidth);
+		f32 leftWidth = std::max(100.0f, availWidth - propsWidth - splitterWidth);
+
+		renderTreePane(rWorld, rEditor, rEditorWin, rEditorEditMode, leftWidth);
 
 		ImGui::SameLine(0.0f, 0.0f);
 		ImGui::InvisibleButton("##EditorSplitter", ImVec2(splitterWidth, ImGui::GetContentRegionAvail().y));
@@ -1028,404 +1299,31 @@ void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, Edit
 		ImU32 splitterCol = ImGui::IsItemHovered() || ImGui::IsItemActive() ? IM_COL32(160, 160, 180, 200) : IM_COL32(90, 90, 100, 140);
 		drawList->AddLine(ImVec2((sMin.x + sMax.x) * 0.5f, sMin.y), ImVec2((sMin.x + sMax.x) * 0.5f, sMax.y), splitterCol, 2.0f);
 
-		bool layoutChanged = false;
-		if (!rEditorWin.poppedOut)
-		{
-			ImVec2 wp = ImGui::GetWindowPos();
-			ImVec2 ws = ImGui::GetWindowSize();
-			if (wp.x != savedPrefs.winX || wp.y != savedPrefs.winY || ws.x != savedPrefs.winW || ws.y != savedPrefs.winH)
-			{
-				savedPrefs.winX = wp.x;
-				savedPrefs.winY = wp.y;
-				savedPrefs.winW = ws.x;
-				savedPrefs.winH = ws.y;
-				layoutChanged = true;
-			}
-		}
-		else if (rEditorWin.pWindow)
-		{
-			i32 popX = 0;
-			i32 popY = 0;
-			i32 popW = 0;
-			i32 popH = 0;
-			SDL_GetWindowPosition(rEditorWin.pWindow, &popX, &popY);
-			SDL_GetWindowSize(rEditorWin.pWindow, &popW, &popH);
-			if ((f32)popX != savedPrefs.popoutWinX || (f32)popY != savedPrefs.popoutWinY || (f32)popW != savedPrefs.popoutWinW || (f32)popH != savedPrefs.popoutWinH)
-			{
-				savedPrefs.popoutWinX = (f32)popX;
-				savedPrefs.popoutWinY = (f32)popY;
-				savedPrefs.popoutWinW = (f32)popW;
-				savedPrefs.popoutWinH = (f32)popH;
-				layoutChanged = true;
-			}
-			rEditorWin.popoutWinX = (f32)popX;
-			rEditorWin.popoutWinY = (f32)popY;
-			rEditorWin.popoutWinW = (f32)popW;
-			rEditorWin.popoutWinH = (f32)popH;
-		}
-		if (propsWidth != savedPrefs.propsWidth)
-		{
-			savedPrefs.propsWidth = propsWidth;
-			layoutChanged = true;
-		}
-		if (savedPrefs.poppedOut != rEditorWin.poppedOut)
-		{
-			savedPrefs.poppedOut = rEditorWin.poppedOut;
-			layoutChanged = true;
-		}
-		if (layoutChanged)
-			saveEditorPrefs(savedPrefs);
+		syncEditorLayoutPrefs(rEditorWin, savedPrefs, propsWidth);
 
 		ImGui::SameLine(0.0f, 0.0f);
 		if (ImGui::BeginChild("PropertiesPane", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
 		{
 			ImGui::TextUnformatted("Properties");
 			ImGui::Separator();
-			if (selectedGlyph)
-			{
-				ImGui::AlignTextToFramePadding();
-				ImGui::Text("%s  Glyph:", editorIcon(EditorIconGlyph).c_str());
-				ImGui::SameLine();
-				char nameBufGlyph[128] = "";
-				std::snprintf(nameBufGlyph, sizeof(nameBufGlyph), "%s", selectedGlyph->getName().c_str());
-				ImGui::SetNextItemWidth(160.0f);
-				if (ImGui::InputText("##GlyphName", nameBufGlyph, sizeof(nameBufGlyph)))
-				{
-					std::string newName(nameBufGlyph);
-					if (!newName.empty())
-						selectedGlyph->setName(newName);
-				}
-				ImGui::SameLine();
-				if (ImGui::Button("Delete Glyph"))
-				{
-					AnimationManager::instance().clear();
-					if (rWorld.clickedGlyph == selectedGlyph)
-						rWorld.clickedGlyph = nullptr;
-					if (rWorld.glyphBeingDragged == selectedGlyph)
-						rWorld.glyphBeingDragged = nullptr;
-					if (rWorld.noteAnchorGlyph == selectedGlyph)
-						rWorld.noteAnchorGlyph = nullptr;
-					observer_ptr<GlyphContainer> pGlyphLoc = selectedGlyph->getLocation();
-					if (pGlyphLoc)
-						pGlyphLoc->removeGlyph(selectedGlyph);
-					selectedGlyph = nullptr;
-					editorSelection = EditorSelectionType::None;
-				}
-				if (selectedGlyph)
-					ImGui::TextDisabled("ID: %s", selectedGlyph->getId().c_str());
-
-				if (selectedGlyph)
-				{
-					observer_ptr<GlyphContainer> pGlyphLoc = selectedGlyph->getLocation();
-					if (pGlyphLoc)
-					{
-						observer_ptr<Glyph> currParent = selectedGlyph->getParent();
-						std::string parentName = currParent ? currParent->getName() : "(Location Root)";
-						if (ImGui::BeginCombo("Parent", parentName.c_str()))
-						{
-							if (ImGui::Selectable("(Location Root)", !currParent))
-								pGlyphLoc->reparentGlyph(selectedGlyph, nullptr);
-
-							for (observer_ptr<Glyph> candidate : pGlyphLoc->getAllGlyphs())
-							{
-								if (candidate && candidate != selectedGlyph && !candidate->isDescendantOf(selectedGlyph))
-								{
-									bool isSelected = (currParent == candidate);
-									if (ImGui::Selectable(candidate->getName().c_str(), isSelected))
-										pGlyphLoc->reparentGlyph(selectedGlyph, candidate);
-								}
-							}
-							ImGui::EndCombo();
-						}
-					}
-
-					if (ImGui::BeginCombo("Move to Location", selectedGlyph->getLocation() ? selectedGlyph->getLocation()->getName().c_str() : "(none)"))
-					{
-						for (const auto& pLoc : rWorld.getLocations())
-						{
-							if (pLoc)
-							{
-								bool isCurrent = (selectedGlyph->getLocation() == pLoc.get());
-								if (ImGui::Selectable(pLoc->getName().c_str(), isCurrent) && !isCurrent)
-								{
-									f32Point localOffset(pLoc->getBounds().w * 0.5f, pLoc->getBounds().h * 0.5f);
-									pLoc->takeGlyph(selectedGlyph);
-									selectedGlyph->setPos(localOffset);
-								}
-							}
-						}
-						ImGui::EndCombo();
-					}
-
-					f32Point pos = selectedGlyph->getPos();
-					f32Point worldPos = selectedGlyph->getWorldPos();
-					f32 size[2] = { selectedGlyph->getWidth(), selectedGlyph->getHeight() };
-					f32 numW = ImGui::CalcTextSize("9999.9").x + ImGui::GetStyle().FramePadding.x * 2.0f + 4.0f;
-
-					ImGui::AlignTextToFramePadding();
-					ImGui::TextUnformatted("Pos(");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphPosX", &pos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
-						selectedGlyph->setPos(pos);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(",");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphPosY", &pos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
-						selectedGlyph->setPos(pos);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(") Size(");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphSizeW", &size[0], 1.0f, 1.0f, 4096.0f, "%.1f"))
-						selectedGlyph->setSize(size[0], size[1]);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(",");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphSizeH", &size[1], 1.0f, 1.0f, 4096.0f, "%.1f"))
-						selectedGlyph->setSize(size[0], size[1]);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(")");
-
-					std::string tintHex = selectedGlyph->props.get("tint");
-					Color tintColor = tintHex.empty() ? Color(255, 255, 255, 255) : Color::fromHex(tintHex);
-					f32 tintRgba[4] = { tintColor.r / 255.0f, tintColor.g / 255.0f, tintColor.b / 255.0f, tintColor.a / 255.0f };
-					if (ImGui::ColorEdit4("Tint", tintRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
-					{
-						u8 r = static_cast<u8>(std::clamp(tintRgba[0] * 255.0f, 0.0f, 255.0f));
-						u8 g = static_cast<u8>(std::clamp(tintRgba[1] * 255.0f, 0.0f, 255.0f));
-						u8 b = static_cast<u8>(std::clamp(tintRgba[2] * 255.0f, 0.0f, 255.0f));
-						u8 a = static_cast<u8>(std::clamp(tintRgba[3] * 255.0f, 0.0f, 255.0f));
-						selectedGlyph->props.set("tint", (a < 255) ? fmt::format("#{:02X}{:02X}{:02X}{:02X}", r, g, b, a) : fmt::format("#{:02X}{:02X}{:02X}", r, g, b));
-					}
-					if (!tintHex.empty())
-					{
-						ImGui::SameLine();
-						if (ImGui::SmallButton("Clear##Tint"))
-							selectedGlyph->props.remove("tint");
-					}
-					ImGui::SameLine();
-					ImGui::AlignTextToFramePadding();
-					ImGui::TextUnformatted("World Pos(");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphWorldPosX", &worldPos.x, 1.0f, 0.0f, 0.0f, "%.1f"))
-						selectedGlyph->setWorldPos(worldPos);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(",");
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::SetNextItemWidth(numW);
-					if (ImGui::DragFloat("##GlyphWorldPosY", &worldPos.y, 1.0f, 0.0f, 0.0f, "%.1f"))
-						selectedGlyph->setWorldPos(worldPos);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(")");
-
-					renderPropertyTable("Glyph Properties", selectedGlyph->props, true, false, true);
-				}
-			}
+			if (rEditor.selectedGlyph)
+				renderGlyphInspector(rWorld, rEditor);
 			else if (rEditor.selectedLocation)
-			{
-				observer_ptr<Location> selLoc = rEditor.selectedLocation;
-				ImGui::AlignTextToFramePadding();
-				ImGui::Text("%s  Location:", editorIcon(EditorIconLocation).c_str());
-				ImGui::SameLine();
-				char locNameBuf[128] = "";
-				std::snprintf(locNameBuf, sizeof(locNameBuf), "%s", selLoc->getName().c_str());
-				ImGui::SetNextItemWidth(180.0f);
-				if (ImGui::InputText("##LocationName", locNameBuf, sizeof(locNameBuf)))
-				{
-					std::string newName(locNameBuf);
-					if (!newName.empty() && !rWorld.findLocation(newName))
-						selLoc->setName(newName);
-				}
-				ImGui::TextDisabled("ID: %s", selLoc->getId().c_str());
-
-				f32Rectangle bounds = selLoc->getBounds();
-				f32 pos[2] = { bounds.x, bounds.y };
-				f32 size[2] = { bounds.w, bounds.h };
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted("Pos(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##LocPos", pos, 1.0f, 0.0f, 0.0f, "%.1f"))
-				{
-					bounds.x = pos[0];
-					bounds.y = pos[1];
-					selLoc->setBounds(bounds);
-					selLoc->props.setFloat("x", bounds.x);
-					selLoc->props.setFloat("y", bounds.y);
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")  Size(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##LocSize", size, 1.0f, 16.0f, 8192.0f, "%.1f"))
-				{
-					bounds.w = size[0];
-					bounds.h = size[1];
-					selLoc->setBounds(bounds);
-					selLoc->props.setFloat("width", bounds.w);
-					selLoc->props.setFloat("height", bounds.h);
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")");
-
-				std::string bgHex = selLoc->props.get("colorBackground");
-				Color bgColor = bgHex.empty() ? Color(0, 0, 0, 255) : Color::fromHex(bgHex);
-				f32 bgRgba[4] = { bgColor.r / 255.0f, bgColor.g / 255.0f, bgColor.b / 255.0f, bgColor.a / 255.0f };
-				if (ImGui::ColorEdit4("Background", bgRgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar))
-				{
-					u8 r = static_cast<u8>(std::clamp(bgRgba[0] * 255.0f, 0.0f, 255.0f));
-					u8 g = static_cast<u8>(std::clamp(bgRgba[1] * 255.0f, 0.0f, 255.0f));
-					u8 b = static_cast<u8>(std::clamp(bgRgba[2] * 255.0f, 0.0f, 255.0f));
-					u8 a = static_cast<u8>(std::clamp(bgRgba[3] * 255.0f, 0.0f, 255.0f));
-					selLoc->props.set("colorBackground", (a < 255) ? fmt::format("#{:02X}{:02X}{:02X}{:02X}", r, g, b, a) : fmt::format("#{:02X}{:02X}{:02X}", r, g, b));
-				}
-				if (!bgHex.empty())
-				{
-					ImGui::SameLine();
-					if (ImGui::SmallButton("Clear##Bg"))
-						selLoc->props.remove("colorBackground");
-				}
-
-				renderPropertyTable("Location Properties", selLoc->props, true, false, true);
-			}
-			else if (editorSelection == EditorSelectionType::Pod && selectedPod)
-			{
-				ImGui::AlignTextToFramePadding();
-				ImGui::Text("%s  Pod:", editorIcon(EditorIconInventory).c_str());
-				ImGui::SameLine();
-				char podNameBuf[128] = "";
-				std::snprintf(podNameBuf, sizeof(podNameBuf), "%s", selectedPod->name.c_str());
-				ImGui::SetNextItemWidth(180.0f);
-				if (ImGui::InputText("##PodName", podNameBuf, sizeof(podNameBuf)))
-				{
-					std::string newName(podNameBuf);
-					if (!newName.empty())
-					{
-						selectedPod->name = newName;
-						selectedPod->props.set("name", newName);
-					}
-				}
-				ImGui::TextDisabled("Glyphs: %zu", selectedPod->glyphs.size());
-
-				std::string xAnchor = selectedPod->props.get("x", podAnchorX(selectedPod->corner));
-				std::string yAnchor = selectedPod->props.get("y", podAnchorY(selectedPod->corner));
-				f32 pos[2] = { xAnchor == "right" ? 1.0f : 0.0f, yAnchor == "bottom" ? 1.0f : 0.0f };
-				f32 size[2] = { selectedPod->expandedWidth, selectedPod->expandedHeight };
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted("Pos(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##PodPos", pos, 0.02f, 0.0f, 1.0f, "%.2f"))
-				{
-					xAnchor = pos[0] >= 0.5f ? "right" : "left";
-					yAnchor = pos[1] >= 0.5f ? "bottom" : "top";
-					setPodCornerFromAnchors(*selectedPod, xAnchor, yAnchor);
-					selectedPod->props.set("x", xAnchor);
-					selectedPod->props.set("y", yAnchor);
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")  Size(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##PodSize", size, 1.0f, 16.0f, 8192.0f, "%.1f"))
-				{
-					selectedPod->expandedWidth = size[0];
-					selectedPod->expandedHeight = size[1];
-					selectedPod->props.setFloat("width", selectedPod->expandedWidth);
-					selectedPod->props.setFloat("height", selectedPod->expandedHeight);
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")");
-
-				ImGui::DragFloat("Icon Size", &selectedPod->iconSize, 1.0f, 8.0f, 512.0f);
-				ImGui::DragFloat("Anim Duration", &selectedPod->animationDuration, 0.05f, 0.05f, 5.0f);
-				ImGui::Checkbox("Expanded", &selectedPod->isExpanded);
-
-				char glyphBuf[128] = "";
-				std::snprintf(glyphBuf, sizeof(glyphBuf), "%s", selectedPod->glyphName.c_str());
-				if (ImGui::InputText("Glyph", glyphBuf, sizeof(glyphBuf)))
-				{
-					selectedPod->glyphName = glyphBuf;
-					selectedPod->props.set("glyph", selectedPod->glyphName);
-				}
-
-				char easingBuf[128] = "";
-				std::snprintf(easingBuf, sizeof(easingBuf), "%s", selectedPod->easingName.c_str());
-				if (ImGui::InputText("Easing", easingBuf, sizeof(easingBuf)))
-				{
-					selectedPod->easingName = easingBuf;
-					selectedPod->easing = tweeny::easing::byName(selectedPod->easingName);
-				}
-
-				renderPropertyTable("Pod Properties", selectedPod->props, true, false, false);
-			}
-			else if (editorSelection == EditorSelectionType::PodGlyph && selectedPod && selectedPodSlot >= 0 && selectedPodSlot < (i32)selectedPod->glyphs.size() && selectedPod->glyphs[(uindex)selectedPodSlot])
-			{
-				Glyph& rSlot = *selectedPod->glyphs[(uindex)selectedPodSlot];
-				ImGui::AlignTextToFramePadding();
-				ImGui::Text("%s  Pod Glyph:", editorIcon(EditorIconGlyph).c_str());
-				ImGui::SameLine();
-				char glyphNameBuf[128] = "";
-				std::snprintf(glyphNameBuf, sizeof(glyphNameBuf), "%s", rSlot.getName().c_str());
-				ImGui::SetNextItemWidth(180.0f);
-				if (ImGui::InputText("##PodGlyphName", glyphNameBuf, sizeof(glyphNameBuf)))
-				{
-					rSlot.setName(glyphNameBuf);
-					rSlot.props.set("name", glyphNameBuf);
-				}
-				ImGui::SameLine();
-				if (ImGui::Button("Delete Glyph"))
-				{
-					selectedPod->glyphs.erase(selectedPod->glyphs.begin() + selectedPodSlot);
-					selectedPodSlot = -1;
-					editorSelection = EditorSelectionType::Pod;
-				}
-
-				f32Point slotPos = rSlot.getPos();
-				f32 pos[2] = { slotPos.x, slotPos.y };
-				f32 size[2] = { rSlot.getWidth(), rSlot.getHeight() };
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted("Pos(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##PodGlyphPos", pos, 1.0f, 0.0f, 0.0f, "%.1f"))
-				{
-					rSlot.setPos({ pos[0], pos[1] });
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")  Size(");
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::DragFloat2("##PodGlyphSize", size, 1.0f, 8.0f, 2048.0f, "%.1f"))
-				{
-					rSlot.setSize(size[0], size[1]);
-				}
-				ImGui::SameLine(0.0f, 2.0f);
-				ImGui::TextUnformatted(")");
-
-				char glyphAssetBuf[128] = "";
-				std::snprintf(glyphAssetBuf, sizeof(glyphAssetBuf), "%s", rSlot.props.get("glyph").c_str());
-				if (ImGui::InputText("Glyph", glyphAssetBuf, sizeof(glyphAssetBuf)))
-				{
-					rSlot.props.set("glyph", glyphAssetBuf);
-				}
-
-				renderPropertyTable("Pod Glyph Properties", rSlot.props, true, false, true);
-			}
-			else if (editorSelection == EditorSelectionType::World)
+				renderLocationInspector(rWorld, rEditor);
+			else if (rEditor.selectionType == EditorSelectionType::Pod && rEditor.selectedPod)
+				renderPodInspector(rEditor);
+			else if (rEditor.selectionType == EditorSelectionType::PodGlyph && rEditor.selectedPod &&
+			         rEditor.selectedPodSlot >= 0 && rEditor.selectedPodSlot < static_cast<i32>(rEditor.selectedPod->glyphs.size()) &&
+			         rEditor.selectedPod->glyphs[static_cast<uindex>(rEditor.selectedPodSlot)])
+				renderPodGlyphInspector(rEditor);
+			else if (rEditor.selectionType == EditorSelectionType::World)
 			{
 				std::string worldName = rWorld.props.get("name", "World");
-				ImGui::Text("%s  World: %s", editorIcon(EditorIconWorld).c_str(), worldName.c_str());
+				ImGui::Text("%s  World: %s", encodeUtf8(EditorIconWorld).c_str(), worldName.c_str());
 				renderPropertyTable("World Properties", rWorld.props, true, false);
 			}
 			else
-			{
 				ImGui::TextDisabled("Select a World, Location, Glyph, or Pod to inspect its properties.");
-			}
 		}
 		ImGui::EndChild();
 	}

@@ -3,7 +3,7 @@
 	<world currentLocation="part1" moveSpeed="200">
 		<location name="part1" x="9076.6" y="544.2" width="698.4" height="495" onEnter = "play sfxDoorClose; playtheme sndThemeHall 999;">
 			<glyph name="glyphRug" x="265" y="397.5" width="120" height="120" onTap="if glyphRug.step == nil; moverelative -100 50 { ease=backOut }; glyphRug.step = 1; else; move 265 397.5 { ease=backOut }; glyphRug.step = nil; endif; if key-skeleton.visible == false; play sfxKey; key-skeleton.visible = true; endif;" />
-			<glyph name="glyphDoorNext" x="27.5" y="362.5" width="120" height="120" glyph="glyphDoorNext" onTap="relocate part2 { time=1 ease=backOut }; play sfxDoorOpen;" />
+			<glyph name="glyphDoorNext" x="27.5" y="362.5" width="120" height="120" glyph="glyphDoorNext" onTap="go part2 { time=1 ease=backOut }; play sfxDoorOpen;" />
 			<glyph name="glyphTable" x="510.9" y="343.3" width="120" height="120" onTap="if glyphNoteInstructions.visible == false; glyphNoteInstructions.visible = true; elseif copyright.visible == false; copyright.visible = true; endif;">
 				<glyph name="glyphNoteInstructions" x="-65" y="-107.5" width="120" height="120" visible="false" glyph="glyphNote" onTap = "showNote %glyphDoorNext %glyphDoorNext %glyphDoorNext %glyphWalking;" />
 				<glyph name="copyright" x="62.5" y="-110" width="120" height="120" visible="false" onTap = "showNote Copyright (c) 2015\nThe Code Zone;" />
@@ -30,7 +30,7 @@
 			 onTap="go part4 { time=1.5 sound=sfxDoorOpen }" />
 			<glyph name="glyphBookshelf" x="372.5" y="472.5" width="120" height="120" glyph="glyphBookshelf"
 			onTap="shownote %glyphBook;"
-			onDrop="if dropped.name == glyphBook; play sfxBook; glyphBook.visible = false; glyph=glyphBookshelfToggled; endif;" />
+			onDrop="if dropped.name == glyphBook; play sfxBook; glyphBook.visible = false; this.glyph = glyphBookshelfToggled; endif;" />
 			<glyph name="glyphMouse" x="333.6" y="163" width="120" height="120" glyph="glyphMouse"
 			onTap="
 			play sfxMouse;
@@ -138,7 +138,7 @@
 					toggleTrigger="glyphMatchToggled" />
 				<glyph name="glyphGlass" x="-47.3" y="131.5" width="120" height="120" visible="false"
 					draggable="true" glyph="glyphGlass"
-					onTap="go *.partLose { time=0.5 }" soundToggle="sfxFill" toggle="true"
+					onTap="go partLose { time=0.5 }" soundToggle="sfxFill" toggle="true"
 					toggleLoop="false" toggleTrigger="glyphBottleToggled" />
 			</glyph>
 		</location>
@@ -180,7 +180,7 @@
 		<location name="part5" x="5761.6" y="579.2" width="795" height="495" soundThemeEnter="sndThemeHall"
 			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" width="120" height="120" glyph="glyphDoorPrev"
-			 onTap="relocate part4 { time=1 }" />
+			 onTap="go part4 { time=1 }" />
 			<glyph name="glyphPiano" x="266.1" y="454.1" width="120" height="120" glyph="glyphPiano"
 			
 				onTap="if glyphMatch.visible == false; glyphMatch.visible = true; play sfxPiano; endif;"
@@ -190,12 +190,12 @@
 					toggle="true" toggleLoop="false" />
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" width="120" height="120" glyph="glyphDoorNext"
-			 onTap="relocate part6 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part6 { time=1.5 sound=sfxDoorOpen }" />
 		</location>
 		<location name="part4" x="6591.6" y="569.2" width="795" height="495" soundThemeEnter="sndThemeHall"
 			soundEnter="sfxDoorClose">
 			<glyph name="glyphDoorPrev" x="647.5" y="332.5" width="120" height="120" glyph="glyphDoorPrev"
-			 onTap="relocate part3 { time=1 }" />
+			 onTap="go part3 { time=1 }" />
 			<glyph name="glyphPicture" x="360.4" y="333.7" width="120" height="120" glyph="glyphPicture"
 			 onTap="if glyphSafe.visible == true; glyphSafe.visible = false; move 360.4 333.7 { time=1 }; else; glyphSafe.visible = true; move 360.4 283.7 { time=1 }; endif;">
 				<glyph name="glyphSafe" x="6.4" y="22.5" width="120" height="120" glyph="glyphSafe"
@@ -206,7 +206,7 @@
 				</glyph>
 			</glyph>
 			<glyph name="glyphDoorNext" x="27.5" y="357.5" width="120" height="120" glyph="glyphDoorNext"
-			 onTap="relocate part5 { time=1.5 sound=sfxDoorOpen }" />
+			 onTap="go part5 { time=1.5 sound=sfxDoorOpen }" />
 		</location>
 	</world>
 	<pod name="inventory" glyph="_podInventory" x="left" y="bottom" width="240" height="160" dragtarget="true" onPodOpen="play sfxInventoryOpen;" onPodClose="play sfxInventoryClose;" onDrop="if not inventory00.has anything; inventory00.onDrop dropped; elseif not inventory01.has anything; inventory01.onDrop dropped; elseif not inventory02.has anything; inventory02.onDrop dropped; elseif not inventory03.has anything; inventory03.onDrop dropped; endif;" >

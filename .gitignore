@@ -1,5 +1,6 @@
 # Build artifacts
 build/
+build-*/
 *.o
 *.a
 *.so
@@ -26,6 +27,5 @@ CMakeUserPresets.json
 /iconiquest
 
 # macOS
-.DS_Store
 .AppleDouble
 .LSOverride

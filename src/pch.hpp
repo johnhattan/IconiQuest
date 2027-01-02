@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -37,6 +38,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 struct SDL_Renderer;
@@ -150,7 +152,6 @@ private:
 template <typename T, typename Derived> struct _pair2D
 { // Base struct for 2D pair types (e.g., Point, Size)
 	_pair2D() = default;
-	_pair2D(T first, T second) {}
 
 	_pair2D(const _pair2D&) = default;
 	_pair2D& operator=(const _pair2D&) = default;
@@ -380,6 +381,16 @@ template <typename T> struct Rectangle
 		return fromMinMax(l, t, r, btm);
 	}
 
+	Rectangle expanded(T pad) const
+	{
+		return Rectangle(x - pad, y - pad, w + pad * static_cast<T>(2), h + pad * static_cast<T>(2));
+	}
+
+	Rectangle scaled(T factor) const
+	{
+		return Rectangle(x * factor, y * factor, w * factor, h * factor);
+	}
+
 	static Rectangle fromMinMax(T left, T top, T right, T bottom)
 	{
 		return Rectangle(left, top, right - left, bottom - top);
@@ -398,6 +409,103 @@ typedef Rectangle<i64> i64Rectangle;
 typedef Rectangle<f32> f32Rectangle;
 typedef Rectangle<f64> f64Rectangle;
 
+inline bool tryParseFloat(std::string_view value, f32& rOutNumber)
+{
+	f32 parsed = 0.0f;
+	const char* pEnd = value.data() + value.size();
+	auto [pParsed, ec] = std::from_chars(value.data(), pEnd, parsed);
+	bool retVal = (ec == std::errc{} && pParsed == pEnd);
+	if (retVal)
+		rOutNumber = parsed;
+	return retVal;
+}
+
+inline bool tryParseInt(std::string_view value, i32& rOutNumber)
+{
+	i32 parsed = 0;
+	const char* pEnd = value.data() + value.size();
+	auto [pParsed, ec] = std::from_chars(value.data(), pEnd, parsed);
+	bool retVal = (ec == std::errc{} && pParsed == pEnd);
+	if (retVal)
+		rOutNumber = parsed;
+	return retVal;
+}
+
+inline std::string toLower(std::string value)
+{
+	for (char& rChar : value)
+		rChar = static_cast<char>(std::tolower(static_cast<unsigned char>(rChar)));
+	return value;
+}
+
+inline std::string capitalizeFirst(std::string value)
+{
+	if (!value.empty())
+		value[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(value[0])));
+	return value;
+}
+
+inline bool equalsIgnoreCase(std::string_view lhs, std::string_view rhs)
+{
+	bool retVal = lhs.size() == rhs.size();
+	if (retVal)
+	{
+		retVal = std::equal(lhs.begin(), lhs.end(), rhs.begin(), [](char c1, char c2) {
+			return std::tolower(static_cast<unsigned char>(c1)) == std::tolower(static_cast<unsigned char>(c2));
+		});
+	}
+	return retVal;
+}
+
+inline std::string trim(std::string_view value)
+{
+	std::string retVal;
+	auto itStart = std::find_if_not(value.begin(), value.end(), [](unsigned char ch) { return std::isspace(ch) != 0; });
+	auto itEnd = std::find_if_not(value.rbegin(), value.rend(), [](unsigned char ch) { return std::isspace(ch) != 0; }).base();
+	if (itStart < itEnd)
+		retVal = std::string(itStart, itEnd);
+	return retVal;
+}
+
+inline std::string encodeUtf8(u32 codepoint)
+{
+	std::string retVal;
+	if (codepoint <= 0x7F)
+		retVal += static_cast<char>(codepoint);
+	else if (codepoint <= 0x7FF)
+	{
+		retVal += static_cast<char>(0xC0 | (codepoint >> 6));
+		retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
+	}
+	else if (codepoint <= 0xFFFF)
+	{
+		retVal += static_cast<char>(0xE0 | (codepoint >> 12));
+		retVal += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
+		retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
+	}
+	else if (codepoint <= 0x10FFFF)
+	{
+		retVal += static_cast<char>(0xF0 | (codepoint >> 18));
+		retVal += static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F));
+		retVal += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F));
+		retVal += static_cast<char>(0x80 | (codepoint & 0x3F));
+	}
+	return retVal;
+}
+
+template <usize N>
+inline std::string findFirstExistingFile(const std::filesystem::path& rDir, std::string_view stem, const std::array<std::string_view, N>& rExts)
+{
+	std::string retVal;
+	for (usize i = 0; i < rExts.size() && retVal.empty(); ++i)
+	{
+		std::filesystem::path p = rDir / (std::string(stem) + std::string(rExts[i]));
+		if (std::filesystem::exists(p))
+			retVal = p.string();
+	}
+	return retVal;
+}
+
 struct Color
 {
 	u8 r = 0;
@@ -405,40 +513,63 @@ struct Color
 	u8 b = 0;
 	u8 a = 255;
 
-	static Color fromHex(const std::string& hexStr, Color fallback = { 0, 0, 0, 255 })
+	std::string toHex() const;
+
+	void toFloatRgba(f32 outRgba[4]) const
 	{
-		if (hexStr.empty())
-			return fallback;
+		outRgba[0] = r / 255.0f;
+		outRgba[1] = g / 255.0f;
+		outRgba[2] = b / 255.0f;
+		outRgba[3] = a / 255.0f;
+	}
 
-		std::string s = hexStr;
-		if (s[0] == '#')
-			s = s.substr(1);
-		else if (s.rfind("0x", 0) == 0 || s.rfind("0X", 0) == 0)
-			s = s.substr(2);
+	static Color fromFloatRgba(const f32 rgba[4])
+	{
+		return {
+			static_cast<u8>(std::clamp(rgba[0] * 255.0f, 0.0f, 255.0f)),
+			static_cast<u8>(std::clamp(rgba[1] * 255.0f, 0.0f, 255.0f)),
+			static_cast<u8>(std::clamp(rgba[2] * 255.0f, 0.0f, 255.0f)),
+			static_cast<u8>(std::clamp(rgba[3] * 255.0f, 0.0f, 255.0f))
+		};
+	}
 
-		try
+	static Color fromHex(std::string_view hexStr, Color fallback = { 0, 0, 0, 255 })
+	{
+		Color retVal = fallback;
+		if (!hexStr.empty())
 		{
-			u32 val = static_cast<u32>(std::stoul(s, nullptr, 16));
-			if (s.length() <= 6)
+			std::string_view s = hexStr;
+			if (s.front() == '#')
+				s.remove_prefix(1);
+			else if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+				s.remove_prefix(2);
+
+			u32 val = 0;
+			const char* pEnd = s.data() + s.size();
+			auto [pParsed, ec] = std::from_chars(s.data(), pEnd, val, 16);
+			if (ec == std::errc{} && pParsed == pEnd)
 			{
-				return {
-					static_cast<u8>((val >> 16) & 0xFF),
-					static_cast<u8>((val >> 8) & 0xFF),
-					static_cast<u8>(val & 0xFF),
-					255
-				};
+				if (s.size() <= 6)
+				{
+					retVal = {
+						static_cast<u8>((val >> 16) & 0xFF),
+						static_cast<u8>((val >> 8) & 0xFF),
+						static_cast<u8>(val & 0xFF),
+						255
+					};
+				}
+				else
+				{
+					retVal = {
+						static_cast<u8>((val >> 24) & 0xFF),
+						static_cast<u8>((val >> 16) & 0xFF),
+						static_cast<u8>((val >> 8) & 0xFF),
+						static_cast<u8>(val & 0xFF)
+					};
+				}
 			}
-
-			return {
-				static_cast<u8>((val >> 24) & 0xFF),
-				static_cast<u8>((val >> 16) & 0xFF),
-				static_cast<u8>((val >> 8) & 0xFF),
-				static_cast<u8>(val & 0xFF)
-			};
-		} catch (...)
-		{
-			return fallback;
 		}
+		return retVal;
 	}
 };
 
@@ -583,6 +714,110 @@ namespace Colors
 	inline constexpr Color YellowGreen{ 154, 205, 50, 255 };
 } // namespace Colors
 
+// commonly-used underpinnings for the project
+#include <fmt/format.h>
+
+#include <lunasvg.h>
+#include <pugixml.hpp>
+
+#include <tweeny/tweeny.h>
+
+#include <tweeny/detail/easing/by-name.h>
+
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+
+#include <SDL3/SDL.h>
+#include <SDL3_mixer/SDL_mixer.h>
+#include <SDL3_ttf/SDL_ttf.h>
+
+// Zero-overhead RAII deleters for C-API resources (move-only, memory-safe)
+struct SdlWindowDeleter
+{
+	void operator()(SDL_Window* p) const noexcept { SDL_DestroyWindow(p); }
+};
+struct SdlRendererDeleter
+{
+	void operator()(SDL_Renderer* p) const noexcept { SDL_DestroyRenderer(p); }
+};
+struct SdlTextureDeleter
+{
+	void operator()(SDL_Texture* p) const noexcept { SDL_DestroyTexture(p); }
+};
+struct SdlSurfaceDeleter
+{
+	void operator()(SDL_Surface* p) const noexcept { SDL_DestroySurface(p); }
+};
+struct SdlFreeDeleter
+{
+	void operator()(void* p) const noexcept { SDL_free(p); }
+};
+struct TtfFontDeleter
+{
+	void operator()(TTF_Font* p) const noexcept { TTF_CloseFont(p); }
+};
+struct MixMixerDeleter
+{
+	void operator()(MIX_Mixer* p) const noexcept { MIX_DestroyMixer(p); }
+};
+struct MixTrackDeleter
+{
+	void operator()(MIX_Track* p) const noexcept
+	{
+		MIX_StopTrack(p, 0);
+		MIX_DestroyTrack(p);
+	}
+};
+struct MixAudioDeleter
+{
+	void operator()(MIX_Audio* p) const noexcept { MIX_DestroyAudio(p); }
+};
+
+using SdlWindowPtr = std::unique_ptr<SDL_Window, SdlWindowDeleter>;
+using SdlRendererPtr = std::unique_ptr<SDL_Renderer, SdlRendererDeleter>;
+using SdlTexturePtr = std::unique_ptr<SDL_Texture, SdlTextureDeleter>;
+using SdlSurfacePtr = std::unique_ptr<SDL_Surface, SdlSurfaceDeleter>;
+using SdlStringPtr = std::unique_ptr<char, SdlFreeDeleter>;
+using TtfFontPtr = std::unique_ptr<TTF_Font, TtfFontDeleter>;
+using MixMixerPtr = std::unique_ptr<MIX_Mixer, MixMixerDeleter>;
+using MixTrackPtr = std::unique_ptr<MIX_Track, MixTrackDeleter>;
+using MixAudioPtr = std::unique_ptr<MIX_Audio, MixAudioDeleter>;
+
+inline std::string Color::toHex() const
+{
+	return (a < 255) ? fmt::format("#{:02X}{:02X}{:02X}{:02X}", r, g, b, a) : fmt::format("#{:02X}{:02X}{:02X}", r, g, b);
+}
+
+inline SDL_FRect toSdlRect(const f32Rectangle& rRect)
+{
+	return { rRect.x, rRect.y, rRect.w, rRect.h };
+}
+
+inline std::filesystem::path getPrefDir(const char* pOrg = "IconiQuest", const char* pApp = "IconiQuest")
+{
+	std::filesystem::path retVal;
+	SdlStringPtr prefPath(SDL_GetPrefPath(pOrg, pApp));
+	if (prefPath)
+		retVal = std::filesystem::path(prefPath.get());
+	return retVal;
+}
+
+inline tweeny::easing::byNameEasing resolveEasing(const std::string& rName, const char* pFallback = "linear")
+{
+	tweeny::easing::byNameEasing retVal = tweeny::easing::byName(pFallback);
+	if (!rName.empty())
+	{
+		try
+		{
+			retVal = tweeny::easing::byName(rName);
+		} catch (const std::invalid_argument&)
+		{
+		}
+	}
+	return retVal;
+}
+
 // PropertyDictionary — key-value property storage with delta tracking
 struct PropertyDictionary
 {
@@ -613,15 +848,7 @@ struct PropertyDictionary
 		i32 retVal = fallback;
 		std::string val = get(key);
 		if (!val.empty())
-		{
-			try
-			{
-				retVal = static_cast<i32>(std::stoi(val));
-			} catch (...)
-			{
-				retVal = fallback;
-			}
-		}
+			tryParseInt(val, retVal);
 		return retVal;
 	}
 
@@ -630,15 +857,7 @@ struct PropertyDictionary
 		f32 retVal = fallback;
 		std::string val = get(key);
 		if (!val.empty())
-		{
-			try
-			{
-				retVal = std::stof(val);
-			} catch (...)
-			{
-				retVal = fallback;
-			}
-		}
+			tryParseFloat(val, retVal);
 		return retVal;
 	}
 
@@ -648,11 +867,9 @@ struct PropertyDictionary
 		std::string val = get(key);
 		if (!val.empty())
 		{
-			std::string lower = val;
-			std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-			if (lower == "true" || lower == "1")
+			if (equalsIgnoreCase(val, "true") || val == "1")
 				retVal = true;
-			else if (lower == "false" || lower == "0")
+			else if (equalsIgnoreCase(val, "false") || val == "0")
 				retVal = false;
 		}
 		return retVal;
@@ -664,7 +881,7 @@ struct PropertyDictionary
 		if (has(prefix))
 		{
 			list.push_back(get(prefix));
-			int index = 1;
+			i32 index = 1;
 			bool found = true;
 			while (found)
 			{
@@ -686,15 +903,7 @@ struct PropertyDictionary
 		f32 retVal = fallback;
 		auto itOrg = _org.find(key);
 		if (itOrg != _org.end() && !itOrg->second.empty())
-		{
-			try
-			{
-				retVal = std::stof(itOrg->second);
-			} catch (...)
-			{
-				retVal = fallback;
-			}
-		}
+			tryParseFloat(itOrg->second, retVal);
 		return retVal;
 	}
 
@@ -709,8 +918,8 @@ struct PropertyDictionary
 		++_revision;
 	}
 
-	void setInt(const std::string& key, int value) { set(key, std::to_string(value)); }
-	void setFloat(const std::string& key, float value) { set(key, std::to_string(value)); }
+	void setInt(const std::string& key, i32 value) { set(key, std::to_string(value)); }
+	void setFloat(const std::string& key, f32 value) { set(key, fmt::to_string(value)); }
 
 	void setBool(const std::string& key, bool value) { set(key, value ? "true" : "false"); }
 	bool flipBool(const std::string& key, bool fallback = false)
@@ -774,22 +983,3 @@ private:
 	std::set<std::string> _removed;
 	u64 _revision = 1;
 };
-
-// commonly-used underpinninings for the project
-#include <fmt/format.h>
-
-#include <lunasvg.h>
-#include <pugixml.hpp>
-
-#include <tweeny/tweeny.h>
-
-#include <tweeny/detail/easing/by-name.h>
-
-#include "imgui.h"
-#include "imgui_impl_sdl3.h"
-#include "imgui_impl_sdlrenderer3.h"
-
-#include "SDL3_gfxPrimitives.h"
-#include <SDL3/SDL.h>
-#include <SDL3_mixer/SDL_mixer.h>
-#include <SDL3_ttf/SDL_ttf.h>

@@ -2,7 +2,7 @@
 
 A native C++20 implementation of the **IconiQuest** "Textless Text Adventure" engine and integrated XML world/hierarchy editor featuring:
 - **SDL3** hardware-accelerated renderer with high-DPI logical/physical viewport scaling
-- **Vector SVG & Icon Rendering** via **`lunasvg`** (resolution-bucketed SVG rasterization with hex color tinting), **SDL3 `SDL_LoadPNG`** (PNG fallback), **`SDL3_ttf`** (UI text and **Font Awesome 5** icon fallback), and **`SDL3_gfx`** (rounded UI primitives for pods and note bubbles)
+- **Vector SVG & Icon Rendering** via **`lunasvg`** (resolution-bucketed SVG rasterization with hex color tinting and SDL3 `SDL_RenderTexture9Grid` 9-slice UI panels), **SDL3 `SDL_LoadPNG`** (PNG fallback), and **`SDL3_ttf`** (UI text and **Font Awesome 5** icon fallback)
 - **Hierarchical IconiQuest XML (`_map.xml`) Format** via `pugixml` (`World` → `Location` → nested `Glyph` trees with relative coordinates, plus `<pod>` UI drawers), with both loading and XML serialization (`IqXmlLoader`)
 - **Embedded Tilde-BASIC Scripting Engine** (`CommandRegistry`) supporting control flow, local variables, property access, random numbers, and cross-glyph command dispatch
 - **Tweeny-Powered Animations** for camera transitions, glyph movement, and sliding UI pods
@@ -53,7 +53,6 @@ Submodules under `lib/`:
 - `lib/SDL3` (`release-3.4.x`)
 - `lib/SDL_mixer` (`release-3.2.x`)
 - `lib/SDL_ttf`
-- `lib/SDL3_gfx`
 - `lib/imgui` (`docking` branch)
 - `lib/pugixml`
 - `lib/tweeny`

@@ -11,8 +11,9 @@
  * lifetime.
  */
 
-#include "Glyph.hpp"
 #include "pch.hpp"
+
+#include "Glyph.hpp"
 
 struct Animation
 {
@@ -34,7 +35,7 @@ struct Animation
 		elapsed = 0;
 		isActive = true;
 
-		easing = tweeny::easing::byName(rEasing);
+		easing = resolveEasing(rEasing, "linear");
 
 		if (pGlyph)
 			startPos = pGlyph->getPos();
@@ -72,28 +73,27 @@ struct AnimationManager
 		return inst;
 	}
 
+	AnimationManager(const AnimationManager&) = nullfn;
+	AnimationManager& operator=(const AnimationManager&) = nullfn;
+	AnimationManager(AnimationManager&&) = nullfn;
+	AnimationManager& operator=(AnimationManager&&) = nullfn;
+
 	void update(f32 deltaTime)
 	{
 		for (auto& anim : _animations)
 			if (anim.isActive)
 				anim.update(deltaTime);
 
-		auto retVal = std::remove_if(_animations.begin(), _animations.end(),
-		    [](const Animation& anim) { return !anim.isActive; });
-		_animations.erase(retVal, _animations.end());
+		std::erase_if(_animations, [](const Animation& anim) { return !anim.isActive; });
 	}
 
 	void animate(observer_ptr<Glyph> pGlyph, const f32Point& rTarget, f32 duration, const std::string& rEasing = "linear")
 	{
 		if (pGlyph)
 		{
-			auto retVal = std::remove_if(_animations.begin(), _animations.end(),
-			    [pGlyph](const Animation& rAnimation) { return rAnimation.pGlyph == pGlyph; });
-			_animations.erase(retVal, _animations.end());
+			std::erase_if(_animations, [pGlyph](const Animation& rAnimation) { return rAnimation.pGlyph == pGlyph; });
 
-			Animation anim;
-			anim.start(pGlyph, rTarget, duration, rEasing);
-			_animations.push_back(anim);
+			_animations.emplace_back().start(pGlyph, rTarget, duration, rEasing);
 		}
 	}
 

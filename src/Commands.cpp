@@ -1,3 +1,5 @@
+#include "pch.hpp"
+
 #include "Commands.hpp"
 #include "iqh.hpp"
 
@@ -10,23 +12,6 @@ namespace
 		bool isNumber = false;
 		f32 number = 0.0f;
 	};
-
-	std::string toLower(std::string value)
-	{
-		for (char& rChar : value)
-			rChar = (char)std::tolower((unsigned char)rChar);
-		return value;
-	}
-
-	std::string trim(std::string value)
-	{
-		std::string retVal;
-		auto itStart = std::find_if_not(value.begin(), value.end(), [](unsigned char ch) { return std::isspace(ch) != 0; });
-		auto itEnd = std::find_if_not(value.rbegin(), value.rend(), [](unsigned char ch) { return std::isspace(ch) != 0; }).base();
-		if (itStart < itEnd)
-			retVal = std::string(itStart, itEnd);
-		return retVal;
-	}
 
 	bool isQuotedString(const std::string& rValue)
 	{
@@ -86,35 +71,6 @@ namespace
 		if (isQuotedString(rValue))
 			retVal = rValue.substr(1, rValue.size() - 2);
 		return retVal;
-	}
-
-	bool tryParseFloat(const std::string& rValue, f32& outNumber)
-	{
-		bool retVal = false;
-		if (!rValue.empty())
-		{
-			try
-			{
-				size_t parsedLength = 0;
-				f32 parsed = std::stof(rValue, &parsedLength);
-				if (parsedLength == rValue.size())
-				{
-					outNumber = parsed;
-					retVal = true;
-				}
-			} catch (const std::exception&)
-			{
-				retVal = false;
-			}
-		}
-		return retVal;
-	}
-
-	std::string formatFloat(f32 value)
-	{
-		std::ostringstream out;
-		out << value;
-		return out.str();
 	}
 
 	std::string unescapeScriptString(const std::string& rValue)
@@ -190,7 +146,7 @@ namespace
 				{
 					if (!token.empty())
 					{
-						retVal.push_back(token);
+						retVal.push_back(std::move(token));
 						token.clear();
 					}
 				}
@@ -200,7 +156,7 @@ namespace
 		}
 
 		if (!token.empty())
-			retVal.push_back(token);
+			retVal.push_back(std::move(token));
 		return retVal;
 	}
 
@@ -233,7 +189,7 @@ namespace
 				{
 					std::string normalized = trim(current);
 					if (!normalized.empty())
-						retVal.push_back(normalized);
+						retVal.push_back(std::move(normalized));
 					current.clear();
 				}
 				else
@@ -243,7 +199,7 @@ namespace
 
 		std::string tail = trim(current);
 		if (!tail.empty())
-			retVal.push_back(tail);
+			retVal.push_back(std::move(tail));
 		return retVal;
 	}
 
@@ -300,14 +256,18 @@ namespace
 		bool retVal = false;
 		if (!(startsWithKeyword(rLine, "if") || startsWithKeyword(rLine, "while")))
 		{
-			bool hasComparator = rLine.find("==") != std::string::npos || rLine.find("!=") != std::string::npos ||
-			                     rLine.find("<=") != std::string::npos || rLine.find(">=") != std::string::npos;
 			usize eqPos = rLine.find('=');
-			if (!hasComparator && eqPos != std::string::npos)
+			if (eqPos != std::string::npos && eqPos > 0)
 			{
-				std::string lhs = trim(rLine.substr(0, eqPos));
-				bool lhsHasWhitespace = lhs.find_first_of(" \t\r\n") != std::string::npos;
-				retVal = !lhs.empty() && !lhsHasWhitespace;
+				char prev = rLine[eqPos - 1];
+				char next = (eqPos + 1 < rLine.size()) ? rLine[eqPos + 1] : '\0';
+				bool isComparator = (prev == '!' || prev == '<' || prev == '>' || prev == '=' || next == '=');
+				if (!isComparator)
+				{
+					std::string lhs = trim(rLine.substr(0, eqPos));
+					bool lhsHasWhitespace = lhs.find_first_of(" \t\r\n") != std::string::npos;
+					retVal = !lhs.empty() && !lhsHasWhitespace;
+				}
 			}
 		}
 		return retVal;
@@ -441,7 +401,7 @@ namespace
 		observer_ptr<GlyphContainer> pRootLocation;
 		observer_ptr<Glyph> pDroppedGlyph;
 		i32 numTaps;
-		const std::function<bool(observer_ptr<Glyph>, observer_ptr<GlyphContainer>, const std::string&, const std::vector<std::string>&, const std::unordered_map<std::string, std::string>&)>& commandInvoker;
+		const std::function<bool(observer_ptr<Glyph>, observer_ptr<GlyphContainer>, const std::string&, std::vector<std::string>, std::unordered_map<std::string, std::string>)>& commandInvoker;
 		std::unordered_map<std::string, std::string> locals;
 		bool hasParseError = false;
 
@@ -499,6 +459,48 @@ namespace
 			return retVal;
 		}
 
+		struct PropertyTarget
+		{
+			observer_ptr<PropertyDictionary> pProps;
+			observer_ptr<Glyph> pGlyph;
+			bool isNullDropped = false;
+		};
+
+		PropertyTarget resolvePropertyTarget(const std::string& rObjectName) const
+		{
+			PropertyTarget retVal;
+			std::string objectLower = toLower(rObjectName);
+			if (objectLower == "world")
+				retVal.pProps = &world.getProps();
+			else if (pRootGlyph && (objectLower == "this" || rObjectName == pRootGlyph->getName() || rObjectName == pRootGlyph->getId()))
+			{
+				retVal.pProps = &pRootGlyph->props;
+				retVal.pGlyph = pRootGlyph;
+			}
+			else if (!pRootGlyph && pRootLocation && (objectLower == "this" || rObjectName == pRootLocation->getName() || rObjectName == pRootLocation->getId()))
+				retVal.pProps = &pRootLocation->props;
+			else if (objectLower == "dropped")
+			{
+				if (pDroppedGlyph)
+				{
+					retVal.pProps = &pDroppedGlyph->props;
+					retVal.pGlyph = pDroppedGlyph;
+				}
+				else
+					retVal.isNullDropped = true;
+			}
+			else
+			{
+				observer_ptr<Glyph> pGlyph = findGlyph(rObjectName);
+				if (pGlyph)
+				{
+					retVal.pProps = &pGlyph->props;
+					retVal.pGlyph = pGlyph;
+				}
+			}
+			return retVal;
+		}
+
 		bool tryResolveProperty(const std::string& rReference, std::string& outValue, bool& outExists) const
 		{
 			bool retVal = false;
@@ -507,31 +509,17 @@ namespace
 			std::string propertyName;
 			if (splitReference(rReference, objectName, propertyName))
 			{
-				std::string objectLower = toLower(objectName);
-				if (objectLower == "world")
+				PropertyTarget target = resolvePropertyTarget(objectName);
+				if (target.pGlyph)
+					retVal = tryGetGlyphPropertyForScript(*target.pGlyph, propertyName, outValue, outExists);
+				else if (target.pProps)
 				{
-					outExists = world.getProps().has(propertyName);
-					outValue = world.getProps().get(propertyName);
+					outExists = target.pProps->has(propertyName);
+					outValue = target.pProps->get(propertyName);
 					retVal = true;
 				}
-				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
-					retVal = tryGetGlyphPropertyForScript(*pRootGlyph, propertyName, outValue, outExists);
-				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
-				{
-					outExists = pRootLocation->props.has(propertyName);
-					outValue = pRootLocation->props.get(propertyName);
+				else if (target.isNullDropped)
 					retVal = true;
-				}
-				else if (objectLower == "dropped" && pDroppedGlyph)
-					retVal = tryGetGlyphPropertyForScript(*pDroppedGlyph, propertyName, outValue, outExists);
-				else if (objectLower == "dropped")
-					retVal = true;
-				else
-				{
-					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
-					if (pGlyph)
-						retVal = tryGetGlyphPropertyForScript(*pGlyph, propertyName, outValue, outExists);
-				}
 			}
 			return retVal;
 		}
@@ -543,35 +531,11 @@ namespace
 			std::string propertyName;
 			if (splitReference(rReference, objectName, propertyName))
 			{
-				std::string objectLower = toLower(objectName);
-				if (objectLower == "world")
+				PropertyTarget target = resolvePropertyTarget(objectName);
+				if (target.pProps)
 				{
-					world.getProps().set(propertyName, rValue);
+					target.pProps->set(propertyName, rValue);
 					retVal = true;
-				}
-				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
-				{
-					pRootGlyph->props.set(propertyName, rValue);
-					retVal = true;
-				}
-				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
-				{
-					pRootLocation->props.set(propertyName, rValue);
-					retVal = true;
-				}
-				else if (objectLower == "dropped" && pDroppedGlyph)
-				{
-					pDroppedGlyph->props.set(propertyName, rValue);
-					retVal = true;
-				}
-				else
-				{
-					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
-					if (pGlyph)
-					{
-						pGlyph->props.set(propertyName, rValue);
-						retVal = true;
-					}
 				}
 			}
 			return retVal;
@@ -584,35 +548,11 @@ namespace
 			std::string propertyName;
 			if (splitReference(rReference, objectName, propertyName))
 			{
-				std::string objectLower = toLower(objectName);
-				if (objectLower == "world")
+				PropertyTarget target = resolvePropertyTarget(objectName);
+				if (target.pProps)
 				{
-					world.getProps().remove(propertyName);
+					target.pProps->remove(propertyName);
 					retVal = true;
-				}
-				else if (pRootGlyph && (objectLower == "this" || objectName == pRootGlyph->getName() || objectName == pRootGlyph->getId()))
-				{
-					pRootGlyph->props.remove(propertyName);
-					retVal = true;
-				}
-				else if (!pRootGlyph && pRootLocation && (objectLower == "this" || objectName == pRootLocation->getName() || objectName == pRootLocation->getId()))
-				{
-					pRootLocation->props.remove(propertyName);
-					retVal = true;
-				}
-				else if (objectLower == "dropped" && pDroppedGlyph)
-				{
-					pDroppedGlyph->props.remove(propertyName);
-					retVal = true;
-				}
-				else
-				{
-					observer_ptr<Glyph> pGlyph = findGlyph(objectName);
-					if (pGlyph)
-					{
-						pGlyph->props.remove(propertyName);
-						retVal = true;
-					}
 				}
 			}
 			return retVal;
@@ -643,7 +583,7 @@ namespace
 					{
 						f32 parsedNumber = 0.0f;
 						if (tryParseFloat(rToken, parsedNumber))
-							retVal = makeKnownValue(formatFloat(parsedNumber));
+							retVal = makeKnownValue(fmt::to_string(parsedNumber));
 						else
 						{
 							std::string lowered = toLower(rToken);
@@ -725,7 +665,7 @@ namespace
 								current -= rhs.number;
 						}
 						if (isValidMath && (tokens.size() % 2 == 1))
-							retVal = makeKnownValue(formatFloat(current));
+							retVal = makeKnownValue(fmt::to_string(current));
 					}
 
 					if (!retVal.isKnown)
@@ -783,8 +723,8 @@ namespace
 			}
 			else
 			{
-				static const std::vector<std::string> operators = { "==", "!=", "<=", ">=", "<", ">" };
-				std::string opUsed;
+				static constexpr std::array<std::string_view, 6> kOperators = { "==", "!=", "<=", ">=", "<", ">" };
+				std::string_view opUsed;
 				usize opPos = std::string::npos;
 				bool inQuote = false;
 				char quoteChar = '\0';
@@ -806,11 +746,12 @@ namespace
 						}
 						else
 						{
-							for (const std::string& rOp : operators)
+							for (usize opIdx = 0; opIdx < kOperators.size() && opPos == std::string::npos; ++opIdx)
 							{
-								if (i + rOp.size() <= rCondition.size() && rCondition.compare(i, rOp.size(), rOp) == 0)
+								std::string_view op = kOperators[opIdx];
+								if (i + op.size() <= rCondition.size() && rCondition.compare(i, op.size(), op) == 0)
 								{
-									opUsed = rOp;
+									opUsed = op;
 									opPos = i;
 								}
 							}
@@ -841,7 +782,12 @@ namespace
 							handledHas = true;
 						}
 						if (handledHas && pSubj)
-							retVal = (pSubj->findChild(second) != nullptr);
+						{
+							if (equalsIgnoreCase(second, "anything") || equalsIgnoreCase(second, "any"))
+								retVal = !pSubj->getChildren().empty();
+							else
+								retVal = (pSubj->findChild(second) != nullptr);
+						}
 					}
 
 					if (!handledHas)
@@ -997,22 +943,28 @@ namespace
 			{
 				observer_ptr<Glyph> pTarget = pRootGlyph;
 				std::string commandName = tokens[0];
+				bool targetMissing = false;
 				std::string objectName;
 				std::string memberName;
 				if (splitReference(tokens[0], objectName, memberName))
 				{
 					std::string objectLower = toLower(objectName);
-					if (objectLower == "dropped" && pDroppedGlyph)
+					if (objectLower == "this")
 					{
-						pTarget = pDroppedGlyph.get();
 						commandName = memberName;
+					}
+					else if (objectLower == "dropped")
+					{
+						pTarget = pDroppedGlyph;
+						commandName = memberName;
+						targetMissing = (pDroppedGlyph == nullptr);
 					}
 					else
 					{
 						observer_ptr<Glyph> pCandidate = findGlyph(objectName);
 						if (pCandidate)
 						{
-							pTarget = pCandidate.get();
+							pTarget = pCandidate;
 							commandName = memberName;
 						}
 					}
@@ -1036,7 +988,7 @@ namespace
 						args.push_back(resolved.isKnown ? resolved.text : stripQuotes(token));
 					}
 				}
-				if (!hasInlineOptions)
+				if (!hasInlineOptions && !targetMissing)
 				{
 					for (const auto& [rKey, rValueToken] : optionKv)
 					{
@@ -1044,7 +996,7 @@ namespace
 						kwargs[rKey] = resolved.isKnown ? resolved.text : stripQuotes(rValueToken);
 					}
 
-					retVal = commandInvoker(pTarget, pTarget ? pTarget->getLocation() : pRootLocation, commandName, args, kwargs);
+					retVal = commandInvoker(pTarget, pTarget ? pTarget->getLocation() : pRootLocation, commandName, std::move(args), std::move(kwargs));
 				}
 			}
 			return retVal;
@@ -1281,47 +1233,30 @@ namespace
 	bool cmdMoveRelative(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.pGlyph && rCtx.args.size() >= 2)
+		f32 deltaX = 0.0f;
+		f32 deltaY = 0.0f;
+		if (rCtx.pGlyph && rCtx.args.size() >= 2 && tryParseFloat(rCtx.args[0], deltaX) && tryParseFloat(rCtx.args[1], deltaY))
 		{
-			try
-			{
-				f32 deltaX = std::stof(rCtx.args[0]);
-				f32 deltaY = std::stof(rCtx.args[1]);
-				bool reversible = rCtx.get("reversible", "false") == "true";
-				bool moved = rCtx.pGlyph->props.getBool("moved", false);
-				bool shouldMove = true;
+			bool reversible = rCtx.get("reversible", "false") == "true";
+			bool moved = rCtx.pGlyph->props.getBool("moved", false);
+			f32Point start = rCtx.pGlyph->getPos();
+			f32Point target = start;
+			if (reversible)
+				target = moved ? rCtx.pGlyph->getOrgPos() : (rCtx.pGlyph->getOrgPos() + f32Point(deltaX, deltaY));
+			else
+				target = start + f32Point(deltaX, deltaY);
 
-				if (shouldMove)
-				{
-					f32Point target = rCtx.pGlyph->getPos();
-					if (reversible)
-					{
-						if (moved)
-							target = rCtx.pGlyph->getOrgPos();
-						else
-							target = rCtx.pGlyph->getOrgPos() + f32Point(deltaX, deltaY);
-					}
-					else
-						target = rCtx.pGlyph->getPos() + f32Point(deltaX, deltaY);
+			f32 moveDistance = start.distanceTo(target);
+			f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
+			f32 duration = rCtx.getFloat("time", moveDistance / std::max(moveSpeed, 1.0f));
+			std::string easing = rCtx.get("ease", "linear");
+			std::string sound = rCtx.get("sound", "");
 
-					f32Point start = rCtx.pGlyph->getPos();
-					f32Point distance = target - start;
-					f32 moveDistance = std::sqrt(distance.x * distance.x + distance.y * distance.y);
-					f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
-					f32 duration = rCtx.getFloat("time", moveDistance / std::max(moveSpeed, 1.0f));
-					std::string easing = rCtx.get("ease", "linear");
-					std::string sound = rCtx.get("sound", "");
-
-					rCtx.pGlyph->animateTo(target, duration, easing);
-					rCtx.pGlyph->props.setBool("moved", reversible ? !moved : true);
-					if (!sound.empty())
-						Audio::instance().playSfx(sound);
-					retVal = true;
-				}
-			} catch (...)
-			{
-				retVal = false;
-			}
+			rCtx.pGlyph->animateTo(target, duration, easing);
+			rCtx.pGlyph->props.setBool("moved", reversible ? !moved : true);
+			if (!sound.empty())
+				Audio::instance().playSfx(sound);
+			retVal = true;
 		}
 		return retVal;
 	}
@@ -1329,29 +1264,22 @@ namespace
 	bool cmdMove(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.pGlyph && rCtx.args.size() >= 2)
+		f32 x = 0.0f;
+		f32 y = 0.0f;
+		if (rCtx.pGlyph && rCtx.args.size() >= 2 && tryParseFloat(rCtx.args[0], x) && tryParseFloat(rCtx.args[1], y))
 		{
-			try
-			{
-				f32 x = std::stof(rCtx.args[0]);
-				f32 y = std::stof(rCtx.args[1]);
-				f32Point target(x, y);
-				f32Point start = rCtx.pGlyph->getPos();
-				f32Point distance = target - start;
-				f32 moveDistance = std::sqrt(distance.x * distance.x + distance.y * distance.y);
-				f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
-				f32 duration = rCtx.getFloat("time", moveDistance / std::max(moveSpeed, 1.0f));
-				std::string easing = rCtx.get("ease", "linear");
-				std::string sound = rCtx.get("sound", "");
+			f32Point target(x, y);
+			f32Point start = rCtx.pGlyph->getPos();
+			f32 moveDistance = start.distanceTo(target);
+			f32 moveSpeed = rCtx.world.props.getFloat("moveSpeed", 200.0f);
+			f32 duration = rCtx.getFloat("time", moveDistance / std::max(moveSpeed, 1.0f));
+			std::string easing = rCtx.get("ease", "linear");
+			std::string sound = rCtx.get("sound", "");
 
-				rCtx.pGlyph->animateTo(target, duration, easing);
-				if (!sound.empty())
-					Audio::instance().playSfx(sound);
-				retVal = true;
-			} catch (const std::exception&)
-			{
-				retVal = false;
-			}
+			rCtx.pGlyph->animateTo(target, duration, easing);
+			if (!sound.empty())
+				Audio::instance().playSfx(sound);
+			retVal = true;
 		}
 		return retVal;
 	}
@@ -1359,18 +1287,12 @@ namespace
 	bool cmdResize(CommandContext& rCtx)
 	{
 		bool retVal = false;
-		if (rCtx.pGlyph && rCtx.args.size() >= 2)
+		f32 w = 0.0f;
+		f32 h = 0.0f;
+		if (rCtx.pGlyph && rCtx.args.size() >= 2 && tryParseFloat(rCtx.args[0], w) && tryParseFloat(rCtx.args[1], h))
 		{
-			try
-			{
-				f32 w = std::stof(rCtx.args[0]);
-				f32 h = std::stof(rCtx.args[1]);
-				rCtx.pGlyph->setSize(w, h);
-				retVal = true;
-			} catch (...)
-			{
-				retVal = false;
-			}
+			rCtx.pGlyph->setSize(w, h);
+			retVal = true;
 		}
 		return retVal;
 	}
@@ -1423,8 +1345,9 @@ namespace
 		bool retVal = false;
 		if (rCtx.pGlyph)
 		{
-			bool toggled = rCtx.pGlyph->props.getBool("toggled", false);
-			rCtx.pGlyph->props.setBool("toggled", !toggled);
+			std::string propName = rCtx.args.empty() ? "toggled" : rCtx.args[0];
+			bool defaultVal = equalsIgnoreCase(propName, "visible");
+			rCtx.pGlyph->props.flipBool(propName, defaultVal);
 			retVal = true;
 		}
 		return retVal;
@@ -1511,15 +1434,7 @@ namespace
 			std::string themeName = rCtx.args[0];
 			i32 loopCount = -1;
 			if (rCtx.args.size() >= 2)
-			{
-				try
-				{
-					loopCount = std::stoi(rCtx.args[1]);
-				} catch (const std::exception&)
-				{
-					loopCount = -1;
-				}
-			}
+				tryParseInt(rCtx.args[1], loopCount);
 			Audio::instance().playTheme(themeName, loopCount);
 			retVal = true;
 		}
@@ -1649,22 +1564,124 @@ void CommandRegistry::registerCommand(const std::string& rName, CommandFunc fn)
 
 bool CommandRegistry::hasCommand(const std::string& rName) const
 {
-	return commands.find(rName) != commands.end();
+	return commands.find(toLower(rName)) != commands.end();
+}
+
+bool CommandRegistry::validateScript(const std::string& rScript, std::vector<std::string>& rOutErrors, std::vector<std::string>& rOutWarnings) const
+{
+	rOutErrors.clear();
+	rOutWarnings.clear();
+
+	std::vector<std::string> statements = splitScriptStatements(rScript);
+	std::vector<char> blockStack;
+
+	for (const std::string& rLine : statements)
+	{
+		if (startsWithKeyword(rLine, "rem"))
+		{
+		}
+		else if (hasInvalidDoubleQuoteDelimiter(rLine))
+		{
+			rOutErrors.push_back("Double-quote string delimiters are not supported: " + rLine);
+		}
+		else if (startsWithKeyword(rLine, "if"))
+		{
+			blockStack.push_back('I');
+			if (extractKeywordPayload(rLine, "if").empty())
+				rOutErrors.push_back("Missing IF condition: " + rLine);
+		}
+		else if (startsWithKeyword(rLine, "elseif"))
+		{
+			if (blockStack.empty() || blockStack.back() != 'I')
+				rOutErrors.push_back("Unexpected ELSEIF outside IF block: " + rLine);
+			if (extractKeywordPayload(rLine, "elseif").empty())
+				rOutErrors.push_back("Missing ELSEIF condition: " + rLine);
+		}
+		else if (startsWithKeyword(rLine, "else"))
+		{
+			if (blockStack.empty() || blockStack.back() != 'I')
+				rOutErrors.push_back("Unexpected ELSE outside IF block: " + rLine);
+			if (!extractKeywordPayload(rLine, "else").empty())
+				rOutErrors.push_back("ELSE cannot have a condition (use ELSEIF): " + rLine);
+		}
+		else if (startsWithKeyword(rLine, "endif"))
+		{
+			if (blockStack.empty() || blockStack.back() != 'I')
+				rOutErrors.push_back("Unexpected ENDIF without matching IF: " + rLine);
+			else
+				blockStack.pop_back();
+		}
+		else if (startsWithKeyword(rLine, "while"))
+		{
+			blockStack.push_back('W');
+			if (extractKeywordPayload(rLine, "while").empty())
+				rOutErrors.push_back("Missing WHILE condition: " + rLine);
+		}
+		else if (startsWithKeyword(rLine, "endwhile"))
+		{
+			if (blockStack.empty() || blockStack.back() != 'W')
+				rOutErrors.push_back("Unexpected ENDWHILE without matching WHILE: " + rLine);
+			else
+				blockStack.pop_back();
+		}
+		else if (!isAssignmentStatement(rLine))
+		{
+			std::string commandPart;
+			std::unordered_map<std::string, std::string> optionKv;
+			std::string optionError;
+			if (!parseOptionsBlock(rLine, commandPart, optionKv, optionError))
+				rOutErrors.push_back(optionError + " (" + rLine + ")");
+			else
+			{
+				std::vector<std::string> tokens = splitTokensPreservingQuotes(commandPart);
+				if (!tokens.empty())
+				{
+					bool inlineOptFound = false;
+					for (usize i = 1; i < tokens.size() && !inlineOptFound; ++i)
+					{
+						if (tokens[i].find('=') != std::string::npos && !isQuotedString(tokens[i]))
+						{
+							rOutErrors.push_back("Inline key=value options are not supported; use { key=value }: " + rLine);
+							inlineOptFound = true;
+						}
+					}
+
+					std::string cmdName = tokens[0];
+					std::string objectName;
+					std::string memberName;
+					if (splitReference(tokens[0], objectName, memberName))
+						cmdName = memberName;
+
+					if (!hasCommand(cmdName))
+						rOutWarnings.push_back("Unknown command '" + cmdName + "' in: " + rLine);
+				}
+			}
+		}
+	}
+
+	for (char openBlock : blockStack)
+		rOutErrors.push_back(openBlock == 'I' ? "Missing ENDIF for IF block." : "Missing ENDWHILE for WHILE block.");
+
+	return rOutErrors.empty();
 }
 
 bool CommandRegistry::execute(const std::string& rCommandLine, World& rWorld, observer_ptr<Glyph> pGlyph, observer_ptr<GlyphContainer> pLocation, i32 numTaps, observer_ptr<Glyph> pDroppedGlyph) const
 {
 	bool anyExecuted = false;
 	observer_ptr<GlyphContainer> pEffectiveLoc = pLocation ? pLocation : (pGlyph ? pGlyph->getLocation() : nullptr);
-	auto invokeCommand = [this, &rWorld, numTaps, pDroppedGlyph](observer_ptr<Glyph> pTargetGlyph, observer_ptr<GlyphContainer> pTargetLoc, const std::string& rCommandName, const std::vector<std::string>& rArgs,
-	                         const std::unordered_map<std::string, std::string>& rKwargs) {
+	auto invokeCommand = [this, &rWorld, numTaps, pDroppedGlyph](observer_ptr<Glyph> pTargetGlyph, observer_ptr<GlyphContainer> pTargetLoc, const std::string& rCommandName, std::vector<std::string> args,
+	                         std::unordered_map<std::string, std::string> kwargs) {
 		bool retVal = false;
 		std::string lowered = toLower(rCommandName);
 		auto it = commands.find(lowered);
 		if (it != commands.end())
 		{
-			CommandContext ctx{ rWorld, pTargetGlyph, pTargetLoc, rArgs, rKwargs, numTaps, pDroppedGlyph };
+			CommandContext ctx{ rWorld, pTargetGlyph, pTargetLoc, std::move(args), std::move(kwargs), numTaps, pDroppedGlyph };
 			retVal = it->second(ctx);
+		}
+		else
+		{
+			std::cerr << "[Commands] Unknown command: " << rCommandName << std::endl;
 		}
 		return retVal;
 	};

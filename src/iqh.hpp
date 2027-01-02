@@ -14,3 +14,4 @@
 #include "IqXmlLoader.hpp"
 #include "Editor.hpp"
 #include "World.hpp"
+#include "Tests.hpp"

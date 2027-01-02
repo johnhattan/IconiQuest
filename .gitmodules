@@ -23,9 +23,6 @@
 [submodule "lib/tweeny"]
 	path = lib/tweeny
 	url = https://github.com/mobius3/tweeny.git
-[submodule "lib/SDL3_gfx"]
-	path = lib/SDL3_gfx
-	url = https://github.com/sabdul-khabir/SDL3_gfx.git
 [submodule "lib/fmt"]
 	path = lib/fmt
 	url = https://github.com/fmtlib/fmt.git

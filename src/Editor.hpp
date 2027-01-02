@@ -88,15 +88,7 @@ struct EditorState
 		{
 			retVal = (editFocus == EditFocus::Pod);
 			if (retVal && !editFocusedPodName.empty())
-			{
-				std::string wanted = editFocusedPodName;
-				std::string have = rPodName;
-				for (char& rChar : wanted)
-					rChar = (char)std::tolower((unsigned char)rChar);
-				for (char& rChar : have)
-					rChar = (char)std::tolower((unsigned char)rChar);
-				retVal = (wanted == have);
-			}
+				retVal = equalsIgnoreCase(editFocusedPodName, rPodName);
 		}
 		return retVal;
 	}
@@ -126,10 +118,53 @@ struct EditorWindowState
 	f32 popoutWinW = 560.0f;
 	f32 popoutWinH = 720.0f;
 	std::filesystem::path assetsRoot;
-	SDL_Window* pWindow = nullptr;
-	SDL_Renderer* pRenderer = nullptr;
+	SdlWindowPtr pWindow;
+	SdlRendererPtr pRenderer;
 	ImGuiContext* pContext = nullptr;
 	f32 appliedDpiScale = 1.0f;
+
+	EditorWindowState() = default;
+	~EditorWindowState() { close(); }
+
+	EditorWindowState(const EditorWindowState&) = nullfn;
+	EditorWindowState& operator=(const EditorWindowState&) = nullfn;
+
+	EditorWindowState(EditorWindowState&& rOther) noexcept :
+	    poppedOut(std::exchange(rOther.poppedOut, false)),
+	    preferPoppedOut(rOther.preferPoppedOut),
+	    toggleRequested(rOther.toggleRequested),
+	    popoutWinX(rOther.popoutWinX),
+	    popoutWinY(rOther.popoutWinY),
+	    popoutWinW(rOther.popoutWinW),
+	    popoutWinH(rOther.popoutWinH),
+	    assetsRoot(std::move(rOther.assetsRoot)),
+	    pWindow(std::move(rOther.pWindow)),
+	    pRenderer(std::move(rOther.pRenderer)),
+	    pContext(std::exchange(rOther.pContext, nullptr)),
+	    appliedDpiScale(std::exchange(rOther.appliedDpiScale, 1.0f))
+	{
+	}
+
+	EditorWindowState& operator=(EditorWindowState&& rOther) noexcept
+	{
+		if (this != &rOther)
+		{
+			close();
+			poppedOut = std::exchange(rOther.poppedOut, false);
+			preferPoppedOut = rOther.preferPoppedOut;
+			toggleRequested = rOther.toggleRequested;
+			popoutWinX = rOther.popoutWinX;
+			popoutWinY = rOther.popoutWinY;
+			popoutWinW = rOther.popoutWinW;
+			popoutWinH = rOther.popoutWinH;
+			assetsRoot = std::move(rOther.assetsRoot);
+			pWindow = std::move(rOther.pWindow);
+			pRenderer = std::move(rOther.pRenderer);
+			pContext = std::exchange(rOther.pContext, nullptr);
+			appliedDpiScale = std::exchange(rOther.appliedDpiScale, 1.0f);
+		}
+		return *this;
+	}
 
 	bool open();
 	void close();
@@ -144,7 +179,6 @@ void saveEditorPrefs(const EditorPrefs& rPrefs);
 void saveEditorPopOutPref(bool poppedOut);
 
 i32 hitTestResizeCorner(const Camera& rCamera, const f32Rectangle& rWorldBounds, const f32Point& rMousePt, f32Point& rOutAnchorWorld);
-i32 hitTestResizeCornerScreen(const f32Rectangle& rScreenBounds, const f32Point& rMousePt, f32Point& rOutAnchorScreen);
 f32Rectangle computeResizedBounds(const f32Point& rAnchorWorld, const f32Point& rMouseWorld, bool squareLock, f32 minSize);
 
 void renderDebugWindow(World& rWorld, EditorState& rEditor, bool& rVisible, EditorWindowState& rEditorWin, bool& rEditorEditMode);

@@ -2,6 +2,35 @@
 
 #include "iqh.hpp"
 
+namespace
+{
+	void playLocationEnterAudio(const Location& rLoc)
+	{
+		std::string theme = rLoc.props.get("soundThemeEnter");
+		if (theme.empty())
+			theme = rLoc.props.get("sndThemeEnter");
+		if (!theme.empty())
+			Audio::instance().playTheme(theme);
+
+		std::string enterSnd = rLoc.props.get("soundEnter");
+		if (!enterSnd.empty())
+			Audio::instance().playSfx(enterSnd);
+	}
+
+	void renderSelectionHandles(SDL_Renderer* pRenderer, const f32Rectangle& rScreenBounds, f32 dpiScale)
+	{
+		const f32 handleSize = 8.0f * dpiScale;
+		const f32 halfHandle = handleSize * 0.5f;
+		SDL_FRect handles[4] = {
+			{ rScreenBounds.x - halfHandle, rScreenBounds.y - halfHandle, handleSize, handleSize },
+			{ rScreenBounds.x + rScreenBounds.w - halfHandle, rScreenBounds.y - halfHandle, handleSize, handleSize },
+			{ rScreenBounds.x - halfHandle, rScreenBounds.y + rScreenBounds.h - halfHandle, handleSize, handleSize },
+			{ rScreenBounds.x + rScreenBounds.w - halfHandle, rScreenBounds.y + rScreenBounds.h - halfHandle, handleSize, handleSize }
+		};
+		SDL_RenderFillRects(pRenderer, handles, 4);
+	}
+} // namespace
+
 void World::executeLocationHandler(Location& rLocation, const std::string& rPropName)
 {
 	std::string handler = rLocation.props.get(rPropName);
@@ -64,18 +93,7 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 		{
 			props.set("currentLocation", currentLocation->getId());
 			camera.instantFrame(currentLocation->getBounds());
-
-			// Play initial sounds
-			std::string theme = currentLocation->props.get("soundThemeEnter");
-			if (theme.empty())
-				theme = currentLocation->props.get("sndThemeEnter");
-			if (!theme.empty())
-				Audio::instance().playTheme(theme);
-
-			std::string enterSnd = currentLocation->props.get("soundEnter");
-			if (!enterSnd.empty())
-				Audio::instance().playSfx(enterSnd);
-
+			playLocationEnterAudio(*currentLocation);
 			executeLocationHandler(*currentLocation, "onEnter");
 		}
 
@@ -134,17 +152,7 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 		clickedGlyph = nullptr;
 		podPointerCaptured = false;
 
-		// Play room sound and theme
-		std::string theme = loc->props.get("soundThemeEnter");
-		if (theme.empty())
-			theme = loc->props.get("sndThemeEnter");
-		if (!theme.empty())
-			Audio::instance().playTheme(theme);
-
-		std::string enterSnd = loc->props.get("soundEnter");
-		if (!enterSnd.empty())
-			Audio::instance().playSfx(enterSnd);
-
+		playLocationEnterAudio(*loc);
 		executeLocationHandler(*loc, "onEnter");
 
 		for (observer_ptr<Glyph> a : loc->getAllGlyphs())
@@ -154,40 +162,21 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 }
 
 void World::switchGame(const std::string& rGameName, f32 transitionTime, const std::string& rEasing)
-{ // Resolve the map path for the new game
-	std::string mapFileName = "_map.xml";
-	std::filesystem::path newMapPath;
+{
+	std::filesystem::path newMapPath = (rGameName.empty() || rGameName == "_default") ?
+	                                       (std::filesystem::path(gameAssetsRoot) / "_default" / "_map.xml") :
+	                                       (std::filesystem::path(gameAssetsRoot) / rGameName / "_map.xml");
 
-	if (rGameName.empty() || rGameName == "_default")
-		newMapPath = std::filesystem::path(gameAssetsRoot) / "_default" / mapFileName;
-	else
-		newMapPath = std::filesystem::path(gameAssetsRoot) / rGameName / mapFileName;
-
-	// Clear current game state
-	locations.clear();
-	++_generation;
-	AnimationManager::instance().clear();
-	currentLocation = nullptr;
-	startLocation = nullptr;
-	glyphBeingDragged = nullptr;
-	clickedGlyph = nullptr;
 	hideNoteBubble();
-
-	// Update current game and notify subsystems
 	currentGame = rGameName;
 	GlyphCache::instance().setCurrentGame(rGameName);
 	Audio::instance().setCurrentGame(rGameName);
 
-	// Load the new map
 	bool loadSuccess = load(newMapPath.string(), gameAssetsRoot);
 	if (!loadSuccess)
 		std::cerr << "[World] Failed to load game '" << rGameName << "' from " << newMapPath.string() << std::endl;
-
-	if (loadSuccess)
-	{ // Frame the first location with transition
-		if (currentLocation)
-			camera.frameRect(currentLocation->getBounds(), transitionTime, rEasing);
-	}
+	else if (currentLocation)
+		camera.frameRect(currentLocation->getBounds(), transitionTime, rEasing);
 }
 
 void World::revertWorld()
@@ -230,15 +219,9 @@ void World::hideNoteBubble()
 observer_ptr<Pod> World::findPod(const std::string& rName)
 {
 	observer_ptr<Pod> retVal = nullptr;
-	std::string nameLower = rName;
-	for (char& rChar : nameLower)
-		rChar = (char)std::tolower((unsigned char)rChar);
 	for (uindex i = 0; (i < pods.size()) && !retVal; ++i)
 	{
-		std::string podName = pods[i]->name;
-		for (char& rChar : podName)
-			rChar = (char)std::tolower((unsigned char)rChar);
-		if (podName == nameLower)
+		if (pods[i] && equalsIgnoreCase(pods[i]->name, rName))
 			retVal = pods[i].get();
 	}
 	return retVal;
@@ -247,16 +230,29 @@ observer_ptr<Pod> World::findPod(const std::string& rName)
 observer_ptr<const Pod> World::findPod(const std::string& rName) const
 {
 	observer_ptr<const Pod> retVal = nullptr;
-	std::string nameLower = rName;
-	for (char& rChar : nameLower)
-		rChar = (char)std::tolower((unsigned char)rChar);
 	for (uindex i = 0; (i < pods.size()) && !retVal; ++i)
 	{
-		std::string podName = pods[i]->name;
-		for (char& rChar : podName)
-			rChar = (char)std::tolower((unsigned char)rChar);
-		if (podName == nameLower)
+		if (pods[i] && equalsIgnoreCase(pods[i]->name, rName))
 			retVal = pods[i].get();
+	}
+	return retVal;
+}
+
+bool World::containsGlyph(observer_ptr<const Glyph> pTarget) const
+{
+	bool retVal = false;
+	if (pTarget)
+	{
+		for (usize i = 0; i < locations.size() && !retVal; ++i)
+		{
+			if (locations[i] && locations[i]->containsGlyph(pTarget))
+				retVal = true;
+		}
+		for (usize i = 0; i < pods.size() && !retVal; ++i)
+		{
+			if (pods[i] && pods[i]->containsGlyph(pTarget))
+				retVal = true;
+		}
 	}
 	return retVal;
 }
@@ -278,31 +274,31 @@ observer_ptr<Glyph> World::pickPodGlyphAtPoint(const f32Point& rScreenPt) const
 	observer_ptr<Glyph> retVal = nullptr;
 	for (usize podIdx = pods.size(); podIdx > 0 && !retVal; --podIdx)
 	{
-		if (!pods[podIdx - 1] || !pods[podIdx - 1]->isExpanded)
-			continue;
-
-		const Pod& rPod = *pods[podIdx - 1];
-		f32Rectangle podRect = rPod.getPodRect(camera.getViewportWidth(), camera.getViewportHeight());
-		if (!podRect.contains(rScreenPt))
-			continue;
-
-		f32Point localPt(rScreenPt.x - podRect.x, rScreenPt.y - podRect.y);
-		for (usize slotIdx = rPod.glyphs.size(); slotIdx > 0 && !retVal; --slotIdx)
+		if (pods[podIdx - 1] && pods[podIdx - 1]->isExpanded)
 		{
-			const auto& pSlot = rPod.glyphs[slotIdx - 1];
-			if (!pSlot || pSlot->isHidden())
-				continue;
-
-			const auto& rChildren = pSlot->getChildren();
-			for (usize childIdx = rChildren.size(); childIdx > 0 && !retVal; --childIdx)
+			const Pod& rPod = *pods[podIdx - 1];
+			f32Rectangle podRect = rPod.getPodRect(camera.getViewportWidth(), camera.getViewportHeight());
+			if (podRect.contains(rScreenPt))
 			{
-				const auto& pChild = rChildren[childIdx - 1];
-				if (pChild && !pChild->isHidden() && pChild->getBounds().contains(localPt))
-					retVal = pChild.get();
-			}
+				f32Point localPt(rScreenPt.x - podRect.x, rScreenPt.y - podRect.y);
+				for (usize slotIdx = rPod.glyphs.size(); slotIdx > 0 && !retVal; --slotIdx)
+				{
+					const auto& pSlot = rPod.glyphs[slotIdx - 1];
+					if (pSlot && !pSlot->isHidden())
+					{
+						const auto& rChildren = pSlot->getChildren();
+						for (usize childIdx = rChildren.size(); childIdx > 0 && !retVal; --childIdx)
+						{
+							const auto& pChild = rChildren[childIdx - 1];
+							if (pChild && !pChild->isHidden() && pChild->getBounds().contains(localPt))
+								retVal = pChild.get();
+						}
 
-			if (!retVal && pSlot->getBounds().contains(localPt))
-				retVal = pSlot.get();
+						if (!retVal && pSlot->getBounds().contains(localPt))
+							retVal = pSlot.get();
+					}
+				}
+			}
 		}
 	}
 	return retVal;
@@ -343,34 +339,19 @@ void World::renderEditFocusMask(SDL_Renderer* pRenderer, bool editMode, const Ed
 observer_ptr<Glyph> World::findGlyphAtPoint(const f32Point& rScreenPt) const
 {
 	observer_ptr<Glyph> retVal = nullptr;
-	f32 minDist = 99999.0f;
-	bool found = false;
 
 	if (currentLocation)
 	{
 		std::vector<observer_ptr<Glyph>> allGlyphs = currentLocation->getAllGlyphs();
-		for (usize i = allGlyphs.size(); i > 0; --i)
+		const f32 touchPadding = 12.0f;
+		for (usize i = allGlyphs.size(); i > 0 && !retVal; --i)
 		{
 			observer_ptr<Glyph> a = allGlyphs[i - 1];
-			if (!found && a && !a->isHidden())
+			if (a && !a->isHidden())
 			{
-				f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds());
-				const f32 touchPadding = 12.0f;
-				screenBounds.x -= touchPadding;
-				screenBounds.y -= touchPadding;
-				screenBounds.w += touchPadding * 2.0f;
-				screenBounds.h += touchPadding * 2.0f;
+				f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds()).expanded(touchPadding);
 				if (screenBounds.contains(rScreenPt))
-				{
-					f32Point screenCenter = screenBounds.center();
-					f32 dist = screenCenter.distance(rScreenPt);
-					if (!retVal || dist < minDist)
-					{
-						minDist = dist;
-						retVal = a;
-						found = true;
-					}
-				}
+					retVal = a;
 			}
 		}
 	}
@@ -484,7 +465,7 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 			}
 		}
 
-		if (true && !glyphBeingDragged)
+		if (!glyphBeingDragged)
 		{
 			bool insideAnyPod = false;
 			bool anyExpanded = false;
@@ -527,8 +508,6 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 			observer_ptr<Glyph> dragged = glyphBeingDragged;
 			glyphBeingDragged = nullptr;
 
-			bool droppedOnIcon = false;
-
 			if (!retVal && dragged)
 			{
 				for (uindex podIdx = 0; podIdx < pods.size() && !retVal; ++podIdx)
@@ -537,13 +516,7 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 					if (!rPod.onDrop.empty())
 					{
 						f32Rectangle podBounds = rPod.getPodRect(camera.getViewportWidth(), camera.getViewportHeight());
-						f32Point iconPosInPod(0, 0);
-						if (rPod.corner == PodCorner::TopRight)
-							iconPosInPod = f32Point(0, podBounds.h - rPod.iconSize);
-						else if (rPod.corner == PodCorner::TopLeft)
-							iconPosInPod = f32Point(podBounds.w - rPod.iconSize, podBounds.h - rPod.iconSize);
-						else if (rPod.corner == PodCorner::BottomLeft)
-							iconPosInPod = f32Point(podBounds.w - rPod.iconSize, 0);
+						f32Point iconPosInPod = rPod.getIconPosInPod();
 						f32Rectangle handleBounds(podBounds.x + iconPosInPod.x, podBounds.y + iconPosInPod.y, rPod.iconSize, rPod.iconSize);
 						if (handleBounds.contains(rScreenPt))
 							retVal = CommandRegistry::instance().execute(rPod.onDrop, *this, *dragged, 1, dragged);
@@ -552,7 +525,7 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 			}
 
 			if (!retVal && currentLocation)
-			{ // Check if dropped onto another glyph in current room
+			{ // Check if dropped onto another glyph in current location
 				f32Point worldPt = camera.screenToWorld(rScreenPt);
 				std::vector<observer_ptr<Glyph>> allGlyphs = currentLocation->getAllGlyphs();
 				for (uindex i = 0; (i < allGlyphs.size()) && !retVal; ++i)
@@ -586,7 +559,9 @@ bool World::handleMouseUp(const f32Point& rScreenPt, i32 numTaps)
 				retVal = true;
 			}
 
-			executeGlyphHandler(*dragged, "onDrop");
+			// Only run the dragged glyph's own onDrop handler if it was not consumed/destroyed above
+			if (containsGlyph(dragged))
+				executeGlyphHandler(*dragged, "onDrop");
 		}
 		else if (!retVal && !podCapturedOnDown && !podCapturedOnUp && currentLocation && !camera.isTransitioning())
 		{ // Standard Tap / Click
@@ -648,13 +623,7 @@ f32Rectangle World::computeWorldBounds() const
 		}
 	}
 	if (hasAny)
-	{
-		const f32 padding = 80.0f;
-		bounds.x -= padding;
-		bounds.y -= padding;
-		bounds.w += padding * 2.0f;
-		bounds.h += padding * 2.0f;
-	}
+		bounds = bounds.expanded(80.0f);
 	return bounds;
 }
 
@@ -674,13 +643,8 @@ void World::render(SDL_Renderer* pRenderer, const EditorState* pEditor)
 		{
 			if (pLoc)
 			{
-				f32Rectangle screenBounds = camera.worldToScreenRect(pLoc->getBounds());
-				screenBounds.x *= dpiScale;
-				screenBounds.y *= dpiScale;
-				screenBounds.w *= dpiScale;
-				screenBounds.h *= dpiScale;
-
-				SDL_FRect rect{ screenBounds.x, screenBounds.y, screenBounds.w, screenBounds.h };
+				f32Rectangle screenBounds = camera.worldToScreenRect(pLoc->getBounds()).scaled(dpiScale);
+				SDL_FRect rect = toSdlRect(screenBounds);
 				Color bg = pLoc->getBackgroundColor();
 				SDL_SetRenderDrawColor(pRenderer, bg.r, bg.g, bg.b, 220);
 				SDL_RenderFillRect(pRenderer, &rect);
@@ -695,17 +659,7 @@ void World::render(SDL_Renderer* pRenderer, const EditorState* pEditor)
 				SDL_RenderRect(pRenderer, &rect);
 
 				if (pLoc.get() == selectedLocation.get())
-				{
-					const f32 handleSize = 8.0f * dpiScale;
-					const f32 halfHandle = handleSize * 0.5f;
-					SDL_FRect handles[4] = {
-						{ screenBounds.x - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
-						{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
-						{ screenBounds.x - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize },
-						{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize }
-					};
-					SDL_RenderFillRects(pRenderer, handles, 4);
-				}
+					renderSelectionHandles(pRenderer, screenBounds, dpiScale);
 
 				FontEngine::instance().renderText(pRenderer, pLoc->getName(), screenBounds, Color{ 240, 240, 245, 255 }, true, dpiScale);
 			}
@@ -725,12 +679,7 @@ void World::render(SDL_Renderer* pRenderer, const EditorState* pEditor)
 			{
 				if (a && !a->isHidden() && a != glyphBeingDragged)
 				{
-					f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds());
-					// Scale to physical pixels
-					screenBounds.x *= dpiScale;
-					screenBounds.y *= dpiScale;
-					screenBounds.w *= dpiScale;
-					screenBounds.h *= dpiScale;
+					f32Rectangle screenBounds = camera.worldToScreenRect(a->getBounds()).scaled(dpiScale);
 
 					if (a->isDrawBackground())
 						GlyphCache::instance().renderBlankBackground(screenBounds);
@@ -738,19 +687,10 @@ void World::render(SDL_Renderer* pRenderer, const EditorState* pEditor)
 
 					if (a == selectedGlyph)
 					{
-						SDL_FRect rect{ screenBounds.x, screenBounds.y, screenBounds.w, screenBounds.h };
+						SDL_FRect rect = toSdlRect(screenBounds);
 						SDL_SetRenderDrawColor(pRenderer, 255, 220, 64, 255);
 						SDL_RenderRect(pRenderer, &rect);
-
-						const f32 handleSize = 8.0f * dpiScale;
-						const f32 halfHandle = handleSize * 0.5f;
-						SDL_FRect handles[4] = {
-							{ screenBounds.x - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
-							{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y - halfHandle, handleSize, handleSize },
-							{ screenBounds.x - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize },
-							{ screenBounds.x + screenBounds.w - halfHandle, screenBounds.y + screenBounds.h - halfHandle, handleSize, handleSize }
-						};
-						SDL_RenderFillRects(pRenderer, handles, 4);
+						renderSelectionHandles(pRenderer, screenBounds, dpiScale);
 					}
 				}
 			}
@@ -803,7 +743,7 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 
 			if (!(noteEntry == "blank" || noteEntry.empty()))
 			{ // Check if this is text (bracketed with #)
-				if (!noteEntry.empty() && noteEntry.front() == '#' && noteEntry.back() == '#')
+				if (noteEntry.size() >= 2 && noteEntry.front() == '#' && noteEntry.back() == '#')
 				{ // Strip the # brackets and treat as text
 					std::string textContent = noteEntry.substr(1, noteEntry.length() - 2);
 					if (!textContent.empty())
@@ -854,9 +794,8 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 			f32 bubbleWPhys = bubbleW * dpiScale;
 			f32 bubbleHPhys = bubbleH * dpiScale;
 
-			// Background bubble rect
-			roundedBoxRGBA(pRenderer, (i16)bubbleXPhys, (i16)bubbleYPhys, (i16)(bubbleXPhys + bubbleWPhys), (i16)(bubbleYPhys + bubbleHPhys), (i16)(20 * dpiScale), 240, 240, 245, 230);
-			roundedRectangleRGBA(pRenderer, (i16)bubbleXPhys, (i16)bubbleYPhys, (i16)(bubbleXPhys + bubbleWPhys), (i16)(bubbleYPhys + bubbleHPhys), (i16)(20 * dpiScale), 40, 40, 45, 255);
+			f32Rectangle bubblePhys(bubbleXPhys, bubbleYPhys, bubbleWPhys, bubbleHPhys);
+			GlyphCache::instance().renderNineSlice("_noteBubble", bubblePhys, 22.0f, dpiScale);
 
 			f32Rectangle textRect(
 			    bubbleXPhys + textPadding * dpiScale,
@@ -901,9 +840,7 @@ void World::renderNoteBubble(SDL_Renderer* pRenderer)
 			padding *= dpiScale;
 			gap *= dpiScale;
 
-			// Background bubble rect with rounded corners (matching text note style)
-			roundedBoxRGBA(pRenderer, (i16)bubbleX, (i16)bubbleY, (i16)(bubbleX + totalW), (i16)(bubbleY + totalH), (i16)(20 * dpiScale), 240, 240, 245, 230);
-			roundedRectangleRGBA(pRenderer, (i16)bubbleX, (i16)bubbleY, (i16)(bubbleX + totalW), (i16)(bubbleY + totalH), (i16)(20 * dpiScale), 40, 40, 45, 255);
+			GlyphCache::instance().renderNineSlice("_noteBubble", f32Rectangle(bubbleX, bubbleY, totalW, totalH), 22.0f, dpiScale);
 
 			for (uindex i = 0; i < glyphNotes.size(); ++i)
 			{ // Render sequence of note icons

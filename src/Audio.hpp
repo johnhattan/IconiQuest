@@ -20,9 +20,15 @@ struct Audio
 		return inst;
 	}
 
+	Audio(const Audio&) = nullfn;
+	Audio& operator=(const Audio&) = nullfn;
+	Audio(Audio&&) = nullfn;
+	Audio& operator=(Audio&&) = nullfn;
+
 	bool init(const std::string& rSoundsDir)
 	{
 		_soundsDir = rSoundsDir;
+		_pathCache.clear();
 		bool retVal = false;
 
 		if (_initialized)
@@ -38,7 +44,7 @@ struct Audio
 				spec.format = SDL_AUDIO_S16;
 				spec.channels = 2;
 
-				_pMixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+				_pMixer.reset(MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec));
 				if (!_pMixer)
 				{
 					std::cerr << "[Audio] Failed to create SDL_mixer device: " << SDL_GetError() << std::endl;
@@ -60,39 +66,40 @@ struct Audio
 		if (_initialized)
 		{
 			stopTheme();
-			for (MIX_Track* pTrack : _sfxTracks)
-			{
-				if (pTrack)
-				{
-					MIX_StopTrack(pTrack, 0);
-					MIX_DestroyTrack(pTrack);
-				}
-			}
 			_sfxTracks.clear();
-			for (auto& [path, pAudio] : _audioCache)
-			{
-				if (pAudio)
-					MIX_DestroyAudio(pAudio);
-			}
 			_audioCache.clear();
-			if (_pMixer)
-			{
-				MIX_DestroyMixer(_pMixer);
-				_pMixer = nullptr;
-			}
+			_pathCache.clear();
+			_pMixer.reset();
 			MIX_Quit();
 			_initialized = false;
 		}
 	}
 
-	void setSoundsDir(const std::string& rDir) { _soundsDir = rDir; }
-	void setGameAssetsRoot(const std::string& rRoot) { _gameAssetsRoot = rRoot; }
+	void setSoundsDir(const std::string& rDir)
+	{
+		if (_soundsDir != rDir)
+		{
+			_soundsDir = rDir;
+			_pathCache.clear();
+		}
+	}
+
+	void setGameAssetsRoot(const std::string& rRoot)
+	{
+		if (_gameAssetsRoot != rRoot)
+		{
+			_gameAssetsRoot = rRoot;
+			_pathCache.clear();
+		}
+	}
+
 	void setCurrentGame(const std::string& rGame)
 	{
 		_currentGame = rGame;
-		// Stop the current theme when switching games
+		_pathCache.clear();
 		stopTheme();
 	}
+
 	void playSfx(const std::string& rName, f32 volume = 1.0f)
 	{
 		if (_soundEnabled && _initialized && !rName.empty())
@@ -100,34 +107,34 @@ struct Audio
 			std::string path = resolveSoundPath(rName);
 			if (!path.empty())
 			{
-				MIX_Audio* pAudio = _getOrLoadAudio(path);
+				observer_ptr<MIX_Audio> pAudio = _getOrLoadAudio(path);
 				if (!pAudio)
 					std::cerr << "[Audio] Failed to load SFX: " << path << std::endl;
 				else
 				{
-					MIX_Track* pTrack = nullptr;
+					observer_ptr<MIX_Track> pTrack = nullptr;
 					for (uindex i = 0; i < _sfxTracks.size() && !pTrack; ++i)
 					{
-						if (_sfxTracks[i] && !MIX_TrackPlaying(_sfxTracks[i]))
-							pTrack = _sfxTracks[i];
+						if (_sfxTracks[i] && !MIX_TrackPlaying(_sfxTracks[i].get()))
+							pTrack = _sfxTracks[i].get();
 					}
 					if (!pTrack)
 					{
-						pTrack = MIX_CreateTrack(_pMixer);
-						if (pTrack)
-							_sfxTracks.push_back(pTrack);
+						MixTrackPtr pNewTrack(MIX_CreateTrack(_pMixer.get()));
+						if (pNewTrack)
+						{
+							pTrack = pNewTrack.get();
+							_sfxTracks.push_back(std::move(pNewTrack));
+						}
 					}
 					if (!pTrack)
 						std::cerr << "[Audio] Failed to create SFX track for: " << rName << std::endl;
+					else if (!MIX_SetTrackAudio(pTrack.get(), pAudio.get()))
+						std::cerr << "[Audio] Failed to assign audio to SFX track: " << rName << std::endl;
 					else
 					{
-						if (!MIX_SetTrackAudio(pTrack, pAudio))
-							std::cerr << "[Audio] Failed to assign audio to SFX track: " << rName << std::endl;
-						else
-						{
-							MIX_SetTrackGain(pTrack, volume);
-							MIX_PlayTrack(pTrack, 0);
-						}
+						MIX_SetTrackGain(pTrack.get(), volume);
+						MIX_PlayTrack(pTrack.get(), 0);
 					}
 				}
 			}
@@ -138,50 +145,33 @@ struct Audio
 
 	void playTheme(const std::string& rName, i32 loopCount = -1, f32 volume = 0.6f)
 	{
-		if (_musicEnabled && _initialized && !rName.empty())
+		if (_musicEnabled && _initialized && !rName.empty() && !(_currentTheme == rName && _pThemeTrack))
 		{
-			if (_currentTheme == rName && _pThemeTrack)
-			{ // Already playing this theme
-			}
+			stopTheme();
+
+			std::string path = resolveSoundPath(rName);
+			if (path.empty())
+				std::cerr << "[Audio] Theme not found: " << rName << std::endl;
 			else
 			{
-				stopTheme();
-
-				std::string path = resolveSoundPath(rName);
-				if (path.empty())
-					std::cerr << "[Audio] Theme not found: " << rName << std::endl;
+				observer_ptr<MIX_Audio> pAudio = _getOrLoadAudio(path);
+				if (!pAudio)
+					std::cerr << "[Audio] Failed to load theme: " << path << std::endl;
 				else
 				{
-					MIX_Audio* pAudio = _getOrLoadAudio(path);
-					if (!pAudio)
-						std::cerr << "[Audio] Failed to load theme: " << path << std::endl;
+					MixTrackPtr pTrack(MIX_CreateTrack(_pMixer.get()));
+					if (!pTrack)
+						std::cerr << "[Audio] Failed to create theme track for: " << rName << std::endl;
+					else if (!MIX_SetTrackAudio(pTrack.get(), pAudio.get()))
+						std::cerr << "[Audio] Failed to attach theme audio for: " << rName << std::endl;
 					else
 					{
-						MIX_Track* pTrack = MIX_CreateTrack(_pMixer);
-						if (!pTrack)
-							std::cerr << "[Audio] Failed to create theme track for: " << rName << std::endl;
-						else
+						MIX_SetTrackGain(pTrack.get(), volume);
+						MIX_SetTrackLoops(pTrack.get(), std::max(loopCount, -1));
+						if (MIX_PlayTrack(pTrack.get(), 0))
 						{
-							if (!MIX_SetTrackAudio(pTrack, pAudio))
-							{
-								std::cerr << "[Audio] Failed to attach theme audio for: " << rName << std::endl;
-								MIX_DestroyTrack(pTrack);
-							}
-							else
-							{
-								MIX_SetTrackGain(pTrack, volume);
-								i32 loops = loopCount;
-								if (loops < -1)
-									loops = -1;
-								MIX_SetTrackLoops(pTrack, loops);
-								if (MIX_PlayTrack(pTrack, 0))
-								{
-									_pThemeTrack = pTrack;
-									_currentTheme = rName;
-								}
-								else
-									MIX_DestroyTrack(pTrack);
-							}
+							_pThemeTrack = std::move(pTrack);
+							_currentTheme = rName;
 						}
 					}
 				}
@@ -193,9 +183,7 @@ struct Audio
 	{
 		if (_initialized && _pThemeTrack)
 		{
-			MIX_StopTrack(_pThemeTrack, 0);
-			MIX_DestroyTrack(_pThemeTrack);
-			_pThemeTrack = nullptr;
+			_pThemeTrack.reset();
 			_currentTheme.clear();
 		}
 	}
@@ -218,61 +206,58 @@ private:
 	std::string resolveSoundPath(const std::string& rName)
 	{
 		std::string retVal;
-
 		if (!rName.empty())
 		{
-			std::vector<std::string> exts = { ".ogg", ".mp3", ".wav", ".flac", ".mod" };
+			auto itCached = _pathCache.find(rName);
+			if (itCached != _pathCache.end())
+				retVal = itCached->second;
+			else
+			{
+				static constexpr std::array<std::string_view, 5> kExts = { ".ogg", ".mp3", ".wav", ".flac", ".mod" };
 
-			if (!_gameAssetsRoot.empty() && !_currentGame.empty() && _currentGame != "_default")
-			{ // First priority: try the game-specific sounds folder (if not using _default)
-				for (const auto& ext : exts)
+				if (!_gameAssetsRoot.empty() && !_currentGame.empty() && _currentGame != "_default")
+					retVal = findFirstExistingFile(std::filesystem::path(_gameAssetsRoot) / _currentGame / "sounds", rName, kExts);
+
+				if (retVal.empty())
+					retVal = findFirstExistingFile(std::filesystem::path(_soundsDir), rName, kExts);
+
+				if (retVal.empty())
 				{
-					std::filesystem::path p = std::filesystem::path(_gameAssetsRoot) / _currentGame / "sounds" / (rName + ext);
-					if (std::filesystem::exists(p))
-						retVal = p.string();
+					std::filesystem::path direct = std::filesystem::path(_soundsDir) / rName;
+					if (std::filesystem::exists(direct))
+						retVal = direct.string();
 				}
-			}
 
-			if (retVal.empty())
-			{ // Second priority: fall back to default sounds dir
-				for (const auto& ext : exts)
-				{
-					std::filesystem::path p = std::filesystem::path(_soundsDir) / (rName + ext);
-					if (std::filesystem::exists(p))
-						retVal = p.string();
-				}
-			}
-
-			if (retVal.empty())
-			{ // Third priority: try direct file (no extension)
-				std::filesystem::path direct = std::filesystem::path(_soundsDir) / rName;
-				if (std::filesystem::exists(direct))
-					retVal = direct.string();
+				_pathCache[rName] = retVal;
 			}
 		}
-
 		return retVal;
 	}
 
-	MIX_Audio* _getOrLoadAudio(const std::string& rPath)
+	observer_ptr<MIX_Audio> _getOrLoadAudio(const std::string& rPath)
 	{
-		MIX_Audio* retVal = nullptr;
+		observer_ptr<MIX_Audio> retVal = nullptr;
 		auto it = _audioCache.find(rPath);
 		if (it != _audioCache.end())
-			retVal = it->second;
+			retVal = it->second.get();
 		else
 		{
-			retVal = MIX_LoadAudio(_pMixer, rPath.c_str(), false);
-			if (retVal)
-				_audioCache[rPath] = retVal;
+			MixAudioPtr pLoaded(MIX_LoadAudio(_pMixer.get(), rPath.c_str(), false));
+			if (pLoaded)
+			{
+				retVal = pLoaded.get();
+				_audioCache.emplace(rPath, std::move(pLoaded));
+			}
 		}
 		return retVal;
 	}
 
-	MIX_Mixer* _pMixer = nullptr;
-	MIX_Track* _pThemeTrack = nullptr;
-	std::vector<MIX_Track*> _sfxTracks;
-	std::unordered_map<std::string, MIX_Audio*> _audioCache;
+	// _pMixer is declared before tracks/audio so reverse-order destruction frees children first.
+	MixMixerPtr _pMixer;
+	MixTrackPtr _pThemeTrack;
+	std::vector<MixTrackPtr> _sfxTracks;
+	std::unordered_map<std::string, MixAudioPtr> _audioCache;
+	std::unordered_map<std::string, std::string> _pathCache;
 	bool _initialized = false;
 	std::string _soundsDir;
 	std::string _gameAssetsRoot;

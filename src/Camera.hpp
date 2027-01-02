@@ -44,26 +44,20 @@ struct Camera
 	{
 		if (rTarget.w > 0.0f && rTarget.h > 0.0f)
 		{
-			_startPos = _curPos;
-			_startScale = _curScale;
-
-			// Scale to fit 90% of screen with margins (use logical size for consistency)
-			f32 scaleX = (_logicalViewport.width * 0.90f) / rTarget.w;
-			f32 scaleY = (_logicalViewport.height * 0.90f) / rTarget.h;
-			_targetScale = std::min(scaleX, scaleY);
-			_targetPos = rTarget.center();
-
 			if (duration <= 0.0f)
 				instantFrame(rTarget);
 			else
 			{
-				try
-				{
-					_easing = tweeny::easing::byName(rEasing);
-				} catch (const std::invalid_argument&)
-				{
-					_easing = tweeny::easing::byName("cubicOut");
-				}
+				_startPos = _curPos;
+				_startScale = _curScale;
+
+				// Scale to fit 90% of screen with margins (use logical size for consistency)
+				f32 scaleX = (_logicalViewport.width * 0.90f) / rTarget.w;
+				f32 scaleY = (_logicalViewport.height * 0.90f) / rTarget.h;
+				_targetScale = std::min(scaleX, scaleY);
+				_targetPos = rTarget.center();
+
+				_easing = resolveEasing(rEasing, "cubicOut");
 				_duration = duration;
 				_timer = 0.0f;
 				_isTransitioning = true;
@@ -129,9 +123,10 @@ struct Camera
 
 	f32 getDpiScale() const
 	{
+		f32 retVal = 1.0f;
 		if (_logicalViewport.width > 0.0f)
-			return _physicalViewport.width / _logicalViewport.width;
-		return 1.0f;
+			retVal = _physicalViewport.width / _logicalViewport.width;
+		return retVal;
 	}
 
 private:

@@ -42,7 +42,7 @@ struct CommandContext
 		f32 retVal = defaultVal;
 		auto it = kwargs.find(rKey);
 		if (it != kwargs.end() && !it->second.empty())
-			retVal = std::stof(it->second);
+			tryParseFloat(it->second, retVal);
 		return retVal;
 	}
 };
@@ -53,8 +53,14 @@ struct CommandRegistry
 {
 	static CommandRegistry& instance();
 
+	CommandRegistry(const CommandRegistry&) = nullfn;
+	CommandRegistry& operator=(const CommandRegistry&) = nullfn;
+	CommandRegistry(CommandRegistry&&) = nullfn;
+	CommandRegistry& operator=(CommandRegistry&&) = nullfn;
+
 	void registerCommand(const std::string& rName, CommandFunc fn);
 	bool hasCommand(const std::string& rName) const;
+	bool validateScript(const std::string& rScript, std::vector<std::string>& rOutErrors, std::vector<std::string>& rOutWarnings) const;
 	bool execute(const std::string& rCommandLine, World& rWorld, observer_ptr<Glyph> pGlyph, observer_ptr<GlyphContainer> pLocation = nullptr, i32 numTaps = 1, observer_ptr<Glyph> pDroppedGlyph = nullptr) const;
 	bool execute(const std::string& rCommandLine, World& rWorld, Glyph& rGlyph, i32 numTaps = 1, observer_ptr<Glyph> pDroppedGlyph = nullptr) const;
 	void registerDefaultCommands();

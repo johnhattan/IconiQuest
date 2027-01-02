@@ -2,9 +2,9 @@
 /*
  * Pod
  *
- * Defines a corner-anchored, animated UI pod that inherits from Location.
+ * Defines a corner-anchored, animated UI pod that inherits from GlyphContainer.
  * Pod owns its presentation state, collapse/expand animation, and its child
- * Glyph objects (via Location::glyphs).
+ * Glyph objects (via GlyphContainer::glyphs).
  *
  * getPodRect() and onClick() share the logical viewport coordinate system.
  * Rendering applies the caller-provided DPI scale to convert logical geometry
@@ -23,6 +23,52 @@ enum struct PodCorner
 	BottomLeft,
 	BottomRight
 };
+
+inline std::pair<const char*, const char*> podCornerToAnchors(PodCorner corner)
+{
+	std::pair<const char*, const char*> retVal = { "left", "top" };
+	switch (corner)
+	{
+		case PodCorner::TopLeft:
+			retVal = { "left", "top" };
+			endcase;
+		case PodCorner::TopRight:
+			retVal = { "right", "top" };
+			endcase;
+		case PodCorner::BottomLeft:
+			retVal = { "left", "bottom" };
+			endcase;
+		case PodCorner::BottomRight:
+			retVal = { "right", "bottom" };
+			endcase;
+	}
+	return retVal;
+}
+
+inline PodCorner podCornerFromAnchors(PodCorner fallback, std::string_view xAnchor, std::string_view yAnchor)
+{
+	PodCorner retVal = fallback;
+	bool xLeft = equalsIgnoreCase(xAnchor, "left");
+	bool xRight = equalsIgnoreCase(xAnchor, "right");
+	bool yTop = equalsIgnoreCase(yAnchor, "top");
+	bool yBottom = equalsIgnoreCase(yAnchor, "bottom");
+
+	if (xLeft || xRight || yTop || yBottom)
+	{
+		bool useLeft = xLeft || (!xRight && (fallback == PodCorner::TopLeft || fallback == PodCorner::BottomLeft));
+		bool useTop = yTop || (!yBottom && (fallback == PodCorner::TopLeft || fallback == PodCorner::TopRight));
+
+		if (useLeft && useTop)
+			retVal = PodCorner::TopLeft;
+		else if (!useLeft && useTop)
+			retVal = PodCorner::TopRight;
+		else if (useLeft && !useTop)
+			retVal = PodCorner::BottomLeft;
+		else
+			retVal = PodCorner::BottomRight;
+	}
+	return retVal;
+}
 
 struct Pod : public GlyphContainer
 {
@@ -50,8 +96,20 @@ struct Pod : public GlyphContainer
 	    expandedHeight(h),
 	    glyphName(rGlyph),
 	    easingName(rEasing),
-	    easing(tweeny::easing::byName(rEasing))
+	    easing(resolveEasing(rEasing, "linear"))
 	{
+	}
+
+	f32Point getIconPosInPod() const
+	{
+		f32Point retVal(0.0f, 0.0f);
+		if (corner == PodCorner::TopLeft)
+			retVal = f32Point(expandedWidth - iconSize, expandedHeight - iconSize);
+		else if (corner == PodCorner::TopRight)
+			retVal = f32Point(0.0f, expandedHeight - iconSize);
+		else if (corner == PodCorner::BottomLeft)
+			retVal = f32Point(expandedWidth - iconSize, 0.0f);
+		return retVal;
 	}
 
 	void update(f32 dt)
@@ -61,52 +119,21 @@ struct Pod : public GlyphContainer
 		{
 			f32 direction = targetProgress > animationProgress ? 1.0f : -1.0f;
 			f32 changeRate = dt / animationDuration;
-			f32 newProgress = animationProgress + direction * changeRate;
-			animationProgress = std::clamp(newProgress, 0.0f, 1.0f);
-
-			if (animationProgress == targetProgress)
-				animationProgress = targetProgress;
+			animationProgress = std::clamp(animationProgress + direction * changeRate, 0.0f, 1.0f);
 		}
 	}
 
 	void render(SDL_Renderer* pRenderer, f32 viewportWidth, f32 viewportHeight, f32 dpiScale = 1.0f)
 	{
-		bool canRender = pRenderer;
-		if (canRender)
+		if (pRenderer)
 		{
 			f32Rectangle podRect = getPodRect(viewportWidth, viewportHeight);
+			GlyphCache::instance().renderNineSlice("_podPanel", podRect.scaled(dpiScale), 16.0f, dpiScale);
 
-			// Draw pod background: light fill with dark outline
-			i16 x1 = (i16)(podRect.x * dpiScale);
-			i16 y1 = (i16)(podRect.y * dpiScale);
-			i16 x2 = (i16)((podRect.x + podRect.w) * dpiScale);
-			i16 y2 = (i16)((podRect.y + podRect.h) * dpiScale);
-			i16 radius = (i16)(12 * dpiScale);
-
-			// Light background fill
-			roundedBoxRGBA(pRenderer, x1, y1, x2, y2, radius, 220, 220, 225, 255);
-
-			// Dark outline
-			roundedRectangleRGBA(pRenderer, x1, y1, x2, y2, radius, 50, 50, 60, 255);
-
-			// Draw icon at the pod's on-screen corner (icon position is relative to the pod)
-			// For BottomLeft: icon is at top-right corner of pod (the part sticking out)
-			// For TopRight: icon is at bottom-left corner of pod (the part sticking out)
-			f32Point iconPosInPod = f32Point(0, 0);
-			if (corner == PodCorner::TopLeft)
-				iconPosInPod = f32Point(expandedWidth - iconSize, expandedHeight - iconSize); // Bottom-right
-			else if (corner == PodCorner::TopRight)
-				iconPosInPod = f32Point(0, expandedHeight - iconSize); // Bottom-left
-			else if (corner == PodCorner::BottomLeft)
-				iconPosInPod = f32Point(expandedWidth - iconSize, 0); // Top-right
-			else
-				iconPosInPod = f32Point(0, 0); // Top-left
-
-			f32Point iconScreenPos((podRect.x + iconPosInPod.x) * dpiScale, (podRect.y + iconPosInPod.y) * dpiScale);
-			f32Rectangle iconRect(iconScreenPos.x, iconScreenPos.y, iconSize * dpiScale, iconSize * dpiScale);
+			f32Point iconPosInPod = getIconPosInPod();
+			f32Rectangle iconRect((podRect.x + iconPosInPod.x) * dpiScale, (podRect.y + iconPosInPod.y) * dpiScale, iconSize * dpiScale, iconSize * dpiScale);
 			GlyphCache::instance().renderGlyph(glyphName, iconRect);
 
-			// Render pod glyphs while pod is visible (animationProgress > 0), not just when expanded
 			if ((animationProgress > 0.01f) && (!glyphs.empty()))
 			{
 				for (const auto& pSlot : glyphs)
@@ -121,18 +148,8 @@ struct Pod : public GlyphContainer
 		f32Rectangle podRect = getPodRect(viewportWidth, viewportHeight);
 		bool retVal = false;
 
-		f32Point iconPosInPod = f32Point(0, 0);
-		if (corner == PodCorner::TopLeft)
-			iconPosInPod = f32Point(expandedWidth - iconSize, expandedHeight - iconSize);
-		else if (corner == PodCorner::TopRight)
-			iconPosInPod = f32Point(0, expandedHeight - iconSize);
-		else if (corner == PodCorner::BottomLeft)
-			iconPosInPod = f32Point(expandedWidth - iconSize, 0);
-		else
-			iconPosInPod = f32Point(0, 0);
-
-		f32Point iconScreenPos(podRect.x + iconPosInPod.x, podRect.y + iconPosInPod.y);
-		f32Rectangle iconRect(iconScreenPos.x, iconScreenPos.y, iconSize, iconSize);
+		f32Point iconPosInPod = getIconPosInPod();
+		f32Rectangle iconRect(podRect.x + iconPosInPod.x, podRect.y + iconPosInPod.y, iconSize, iconSize);
 
 		bool clickedOnIcon = rScreenPt.x >= iconRect.x && rScreenPt.x < iconRect.x + iconRect.w && rScreenPt.y >= iconRect.y && rScreenPt.y < iconRect.y + iconRect.h;
 
@@ -141,22 +158,12 @@ struct Pod : public GlyphContainer
 			isExpanded = !isExpanded;
 			retVal = true;
 		}
-		else
+		else if (isExpanded)
 		{
-			bool wasExpanded = isExpanded;
-			if (isExpanded)
-			{
-				bool clickedInPod = rScreenPt.x >= podRect.x && rScreenPt.x < podRect.x + podRect.w && rScreenPt.y >= podRect.y && rScreenPt.y < podRect.y + podRect.h;
-				if (!clickedInPod)
-				{
-					isExpanded = false;
-					retVal = true;
-				}
-				else
-					retVal = wasExpanded;
-			}
-			else
-				retVal = wasExpanded;
+			bool clickedInPod = rScreenPt.x >= podRect.x && rScreenPt.x < podRect.x + podRect.w && rScreenPt.y >= podRect.y && rScreenPt.y < podRect.y + podRect.h;
+			if (!clickedInPod)
+				isExpanded = false;
+			retVal = true;
 		}
 
 		return retVal;
@@ -165,72 +172,18 @@ struct Pod : public GlyphContainer
 	f32Rectangle getPodRect(f32 viewportWidth, f32 viewportHeight) const
 	{
 		f32 easedProgress = easing(animationProgress, 0.0f, 1.0f);
-		f32 x = 0.0f;
-		f32 y = 0.0f;
+		f32Point iconPos = getIconPosInPod();
 
-		// Calculate icon position within pod based on corner
-		f32 iconPosX = 0.0f;
-		f32 iconPosY = 0.0f;
+		bool isRight = (corner == PodCorner::TopRight || corner == PodCorner::BottomRight);
+		bool isBottom = (corner == PodCorner::BottomLeft || corner == PodCorner::BottomRight);
 
-		if (corner == PodCorner::TopLeft)
-		{
-			iconPosX = expandedWidth - iconSize;
-			iconPosY = expandedHeight - iconSize;
-		}
-		else if (corner == PodCorner::TopRight)
-		{
-			iconPosX = 0.0f;
-			iconPosY = expandedHeight - iconSize;
-		}
-		else if (corner == PodCorner::BottomLeft)
-		{
-			iconPosX = expandedWidth - iconSize;
-			iconPosY = 0.0f;
-		}
-		else
-		{
-			iconPosX = 0.0f;
-			iconPosY = 0.0f;
-		}
+		f32 collapsedX = isRight ? (viewportWidth - cornerPadding - iconSize - iconPos.x) : (cornerPadding - iconPos.x);
+		f32 collapsedY = isBottom ? (viewportHeight - cornerPadding - iconSize - iconPos.y) : (cornerPadding - iconPos.y);
+		f32 expandedX = isRight ? (viewportWidth - expandedWidth) : 0.0f;
+		f32 expandedY = isBottom ? (viewportHeight - expandedHeight) : 0.0f;
 
-		// Calculate collapsed and expanded pod positions based on corner
-		if (corner == PodCorner::TopLeft)
-		{
-			// Icon peeks from top-left
-			f32 collapsedX = cornerPadding - iconPosX;
-			f32 collapsedY = cornerPadding - iconPosY;
-			f32 expandedX = 0.0f;
-			f32 expandedY = 0.0f;
-			x = collapsedX + (expandedX - collapsedX) * easedProgress;
-			y = collapsedY + (expandedY - collapsedY) * easedProgress;
-		}
-		else if (corner == PodCorner::TopRight)
-		{ // Icon peeks from top-right
-			f32 collapsedX = viewportWidth - cornerPadding - iconSize - iconPosX;
-			f32 collapsedY = cornerPadding - iconPosY;
-			f32 expandedX = viewportWidth - expandedWidth;
-			f32 expandedY = 0.0f;
-			x = collapsedX + (expandedX - collapsedX) * easedProgress;
-			y = collapsedY + (expandedY - collapsedY) * easedProgress;
-		}
-		else if (corner == PodCorner::BottomLeft)
-		{ // Icon peeks from bottom-left
-			f32 collapsedX = cornerPadding - iconPosX;
-			f32 collapsedY = viewportHeight - cornerPadding - iconSize - iconPosY;
-			f32 expandedX = 0.0f;
-			f32 expandedY = viewportHeight - expandedHeight;
-			x = collapsedX + (expandedX - collapsedX) * easedProgress;
-			y = collapsedY + (expandedY - collapsedY) * easedProgress;
-		}
-		else
-		{ // Icon peeks from bottom-right
-			f32 collapsedX = viewportWidth - cornerPadding - iconSize - iconPosX;
-			f32 collapsedY = viewportHeight - cornerPadding - iconSize - iconPosY;
-			f32 expandedX = viewportWidth - expandedWidth;
-			f32 expandedY = viewportHeight - expandedHeight;
-			x = collapsedX + (expandedX - collapsedX) * easedProgress;
-			y = collapsedY + (expandedY - collapsedY) * easedProgress;
-		}
+		f32 x = collapsedX + (expandedX - collapsedX) * easedProgress;
+		f32 y = collapsedY + (expandedY - collapsedY) * easedProgress;
 
 		return f32Rectangle(x, y, expandedWidth, expandedHeight);
 	}
@@ -238,35 +191,5 @@ struct Pod : public GlyphContainer
 	bool isDragTarget() const
 	{
 		return props.getBool("dragtarget", props.getBool("dragTarget", false));
-	}
-
-private:
-	f32Point getCornerPosition(f32 viewportWidth, f32 viewportHeight) const
-	{
-		f32 x = 0.0f;
-		f32 y = 0.0f;
-
-		if (corner == PodCorner::TopLeft)
-		{
-			x = cornerPadding;
-			y = cornerPadding;
-		}
-		else if (corner == PodCorner::TopRight)
-		{
-			x = viewportWidth - iconSize - cornerPadding;
-			y = cornerPadding;
-		}
-		else if (corner == PodCorner::BottomLeft)
-		{
-			x = cornerPadding;
-			y = viewportHeight - iconSize - cornerPadding;
-		}
-		else
-		{
-			x = viewportWidth - iconSize - cornerPadding;
-			y = viewportHeight - iconSize - cornerPadding;
-		}
-
-		return f32Point(x, y);
 	}
 };
