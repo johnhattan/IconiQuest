@@ -1260,7 +1260,7 @@ namespace
 			std::string easing = rCtx.get("ease", defaultEasing);
 			std::string sound = rCtx.get("sound", defaultSound);
 			if (!sound.empty())
-				AudioEngine::instance().playSfx(sound);
+				Audio::instance().playSfx(sound);
 			rCtx.world.changeLocation(rDest, time, easing);
 			retVal = true;
 		}
@@ -1315,7 +1315,7 @@ namespace
 					rCtx.pGlyph->animateTo(target, duration, easing);
 					rCtx.pGlyph->props.setBool("moved", reversible ? !moved : true);
 					if (!sound.empty())
-						AudioEngine::instance().playSfx(sound);
+						Audio::instance().playSfx(sound);
 					retVal = true;
 				}
 			} catch (...)
@@ -1346,7 +1346,7 @@ namespace
 
 				rCtx.pGlyph->animateTo(target, duration, easing);
 				if (!sound.empty())
-					AudioEngine::instance().playSfx(sound);
+					Audio::instance().playSfx(sound);
 				retVal = true;
 			} catch (const std::exception&)
 			{
@@ -1496,7 +1496,7 @@ namespace
 		{
 			if (!rSoundName.empty())
 			{
-				AudioEngine::instance().playSfx(rSoundName);
+				Audio::instance().playSfx(rSoundName);
 				retVal = true;
 			}
 		}
@@ -1520,7 +1520,7 @@ namespace
 					loopCount = -1;
 				}
 			}
-			AudioEngine::instance().playTheme(themeName, loopCount);
+			Audio::instance().playTheme(themeName, loopCount);
 			retVal = true;
 		}
 		return retVal;

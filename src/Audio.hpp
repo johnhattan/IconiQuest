@@ -1,9 +1,9 @@
 #pragma once
 /*
- * AudioEngine
+ * Audio
  *
  * Singleton service for SDL_mixer sound effects and background themes.
- * AudioEngine resolves repo-local sound assets, tracks the active game bundle,
+ * Audio resolves repo-local sound assets, tracks the active game bundle,
  * and owns the mixer state.
  *
  * Call init() once after the asset root is known, setGameAssetsRoot() and
@@ -12,11 +12,11 @@
 
 #include "pch.hpp"
 
-struct AudioEngine
+struct Audio
 {
-	static AudioEngine& instance()
+	static Audio& instance()
 	{
-		static AudioEngine inst;
+		static Audio inst;
 		return inst;
 	}
 
@@ -30,7 +30,7 @@ struct AudioEngine
 		else
 		{
 			if (!MIX_Init())
-				std::cerr << "[AudioEngine] Failed to initialize SDL_mixer." << std::endl;
+				std::cerr << "[Audio] Failed to initialize SDL_mixer." << std::endl;
 			else
 			{
 				SDL_AudioSpec spec{};
@@ -41,7 +41,7 @@ struct AudioEngine
 				_pMixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
 				if (!_pMixer)
 				{
-					std::cerr << "[AudioEngine] Failed to create SDL_mixer device: " << SDL_GetError() << std::endl;
+					std::cerr << "[Audio] Failed to create SDL_mixer device: " << SDL_GetError() << std::endl;
 					MIX_Quit();
 				}
 				else
@@ -102,7 +102,7 @@ struct AudioEngine
 			{
 				MIX_Audio* pAudio = _getOrLoadAudio(path);
 				if (!pAudio)
-					std::cerr << "[AudioEngine] Failed to load SFX: " << path << std::endl;
+					std::cerr << "[Audio] Failed to load SFX: " << path << std::endl;
 				else
 				{
 					MIX_Track* pTrack = nullptr;
@@ -118,11 +118,11 @@ struct AudioEngine
 							_sfxTracks.push_back(pTrack);
 					}
 					if (!pTrack)
-						std::cerr << "[AudioEngine] Failed to create SFX track for: " << rName << std::endl;
+						std::cerr << "[Audio] Failed to create SFX track for: " << rName << std::endl;
 					else
 					{
 						if (!MIX_SetTrackAudio(pTrack, pAudio))
-							std::cerr << "[AudioEngine] Failed to assign audio to SFX track: " << rName << std::endl;
+							std::cerr << "[Audio] Failed to assign audio to SFX track: " << rName << std::endl;
 						else
 						{
 							MIX_SetTrackGain(pTrack, volume);
@@ -132,7 +132,7 @@ struct AudioEngine
 				}
 			}
 			else
-				std::cerr << "[AudioEngine] SFX not found: " << rName << std::endl;
+				std::cerr << "[Audio] SFX not found: " << rName << std::endl;
 		}
 	}
 
@@ -149,22 +149,22 @@ struct AudioEngine
 
 				std::string path = resolveSoundPath(rName);
 				if (path.empty())
-					std::cerr << "[AudioEngine] Theme not found: " << rName << std::endl;
+					std::cerr << "[Audio] Theme not found: " << rName << std::endl;
 				else
 				{
 					MIX_Audio* pAudio = _getOrLoadAudio(path);
 					if (!pAudio)
-						std::cerr << "[AudioEngine] Failed to load theme: " << path << std::endl;
+						std::cerr << "[Audio] Failed to load theme: " << path << std::endl;
 					else
 					{
 						MIX_Track* pTrack = MIX_CreateTrack(_pMixer);
 						if (!pTrack)
-							std::cerr << "[AudioEngine] Failed to create theme track for: " << rName << std::endl;
+							std::cerr << "[Audio] Failed to create theme track for: " << rName << std::endl;
 						else
 						{
 							if (!MIX_SetTrackAudio(pTrack, pAudio))
 							{
-								std::cerr << "[AudioEngine] Failed to attach theme audio for: " << rName << std::endl;
+								std::cerr << "[Audio] Failed to attach theme audio for: " << rName << std::endl;
 								MIX_DestroyTrack(pTrack);
 							}
 							else
@@ -212,8 +212,8 @@ struct AudioEngine
 	bool isMusicEnabled() const { return _musicEnabled; }
 
 private:
-	AudioEngine() = default;
-	~AudioEngine() { shutdown(); }
+	Audio() = default;
+	~Audio() { shutdown(); }
 
 	std::string resolveSoundPath(const std::string& rName)
 	{

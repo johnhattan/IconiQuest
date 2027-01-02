@@ -297,6 +297,7 @@ bool Glyph::onTap(i32 numTaps)
 					std::string snd = props.get("soundRelocate");
 					if (!snd.empty())
 						AudioEngine::instance().playSfx(snd);
+					Audio::instance().playSfx(snd);
 					pWorld->changeLocation(dest, time, easing);
 					retVal = true;
 				}
@@ -312,6 +313,7 @@ bool Glyph::onTap(i32 numTaps)
 					std::string snd = props.get("soundRelocateMap");
 					if (!snd.empty())
 						AudioEngine::instance().playSfx(snd);
+					Audio::instance().playSfx(snd);
 					pWorld->switchGame(mapName, time, easing);
 					retVal = true;
 				}
@@ -333,6 +335,7 @@ bool Glyph::onTap(i32 numTaps)
 					std::string snd = props.get("soundMove");
 					if (!snd.empty())
 						AudioEngine::instance().playSfx(snd);
+					Audio::instance().playSfx(snd);
 					onPlace();
 					retVal = true;
 				}
@@ -355,6 +358,7 @@ bool Glyph::onTap(i32 numTaps)
 							std::string snd = props.get("soundToggle");
 							if (!snd.empty())
 								AudioEngine::instance().playSfx(snd);
+							Audio::instance().playSfx(snd);
 							onPlace();
 							retVal = true;
 						}
@@ -371,6 +375,7 @@ bool Glyph::onTap(i32 numTaps)
 					std::string snd = props.get("soundNote" + noteSuffix);
 					if (!snd.empty())
 						AudioEngine::instance().playSfx(snd);
+					Audio::instance().playSfx(snd);
 					pWorld->showNoteBubble(this, notes);
 					retVal = true;
 				}
@@ -381,6 +386,7 @@ bool Glyph::onTap(i32 numTaps)
 				std::string tapSnd = props.get("soundTap");
 				if (!retVal && !tapSnd.empty())
 					AudioEngine::instance().playSfx(tapSnd);
+				Audio::instance().playSfx(tapSnd);
 			}
 		}
 	}
@@ -453,4 +459,3 @@ void Glyph::render(SDL_Renderer* pRenderer, const f32Point& rOffset, f32 scale, 
 		}
 	}
 }
-

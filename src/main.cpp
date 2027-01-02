@@ -225,9 +225,9 @@ i32 main(i32 argc, char* argv[])
 				GlyphCache::instance().init(renderer, (assetsRoot / "_default" / "images").string());
 				GlyphCache::instance().setGameAssetsRoot(assetsRoot.string());
 				GlyphCache::instance().setCurrentGame(currentGame);
-				AudioEngine::instance().init((assetsRoot / "_default" / "sounds").string());
-				AudioEngine::instance().setGameAssetsRoot(assetsRoot.string());
-				AudioEngine::instance().setCurrentGame(currentGame);
+				Audio::instance().init((assetsRoot / "_default" / "sounds").string());
+				Audio::instance().setGameAssetsRoot(assetsRoot.string());
+				Audio::instance().setCurrentGame(currentGame);
 				FontEngine::instance().init(defaultFontPath, 16);
 
 				World world;
@@ -898,7 +898,7 @@ i32 main(i32 argc, char* argv[])
 					}
 				}
 
-				AudioEngine::instance().shutdown();
+				Audio::instance().shutdown();
 				GlyphCache::instance().shutdown();
 				FontEngine::instance().shutdown();
 

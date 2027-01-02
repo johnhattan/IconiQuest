@@ -40,7 +40,7 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 	podPointerCaptured = false;
 
 	// Set audio path only (glyph cache is managed by Glyph::setCurrentGame())
-	AudioEngine::instance().setSoundsDir(assetsDir + "/_default/sounds");
+	Audio::instance().setSoundsDir(assetsDir + "/_default/sounds");
 
 	bool retVal = true;
 	if (!IqXmlLoader::loadWorld(*this, rWorldPath))
@@ -70,11 +70,11 @@ bool World::load(const std::string& rWorldPath, const std::string& rAssetsDir)
 			if (theme.empty())
 				theme = currentLocation->props.get("sndThemeEnter");
 			if (!theme.empty())
-				AudioEngine::instance().playTheme(theme);
+				Audio::instance().playTheme(theme);
 
 			std::string enterSnd = currentLocation->props.get("soundEnter");
 			if (!enterSnd.empty())
-				AudioEngine::instance().playSfx(enterSnd);
+				Audio::instance().playSfx(enterSnd);
 
 			executeLocationHandler(*currentLocation, "onEnter");
 		}
@@ -139,11 +139,11 @@ void World::changeLocation(const std::string& rName, f32 transitionTime, const s
 		if (theme.empty())
 			theme = loc->props.get("sndThemeEnter");
 		if (!theme.empty())
-			AudioEngine::instance().playTheme(theme);
+			Audio::instance().playTheme(theme);
 
 		std::string enterSnd = loc->props.get("soundEnter");
 		if (!enterSnd.empty())
-			AudioEngine::instance().playSfx(enterSnd);
+			Audio::instance().playSfx(enterSnd);
 
 		executeLocationHandler(*loc, "onEnter");
 
@@ -176,7 +176,7 @@ void World::switchGame(const std::string& rGameName, f32 transitionTime, const s
 	// Update current game and notify subsystems
 	currentGame = rGameName;
 	GlyphCache::instance().setCurrentGame(rGameName);
-	AudioEngine::instance().setCurrentGame(rGameName);
+	Audio::instance().setCurrentGame(rGameName);
 
 	// Load the new map
 	bool loadSuccess = load(newMapPath.string(), gameAssetsRoot);
